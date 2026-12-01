@@ -1,4 +1,4 @@
-rootProject.name = "HabeshaCalendar"
+rootProject.name = "HaraCalendar"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 pluginManagement {

@@ -52,15 +52,15 @@ kotlin {
 }
 
 android {
-    namespace = "com.habeshacalendar.app"
+    namespace = "com.haracalendar.app"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     defaultConfig {
-        applicationId = "com.habeshacalendar.app"
+        applicationId = "com.haracalendar.app"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
-        versionName = "2.1.0"
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     packaging {

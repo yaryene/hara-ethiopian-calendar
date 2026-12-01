@@ -1,39 +1,19 @@
-# Habesha Calendar (ሐበሻ ቀን መቁጠሪያ ፪) — Reverse Engineering & Design Package
+# Hara Calendar (ሓራ ቀን መቁጠሪያ)
 
-Reverse-engineered from a live Android device (`BNE-LX1`) and extracted APK (`com.habeshabreweries.calendar`, v2.1, `versionCode=17`).
+Offline-first Kotlin Multiplatform & Compose Multiplatform Ethiopian and Gregorian calendar mobile application for **Android** and **iOS** (`com.haracalendar.app`, v1.0.0).
 
-## App Identity
+## Core Capabilities
 
-| Property | Value |
-|---|---|
-| **Display Name** | ሐበሻ ቀን መቁጠሪያ ፪ (Habesha Calendar 2) |
-| **Package Name** | `com.habeshabreweries.calendar` |
-| **Namespace** | `e_lexicon_tech_solution.habesha_calendar` |
-| **Version** | `2.1` (`versionCode: 17`) |
-| **SDK Targets** | `minSdkVersion: 16`, `targetSdkVersion: 29`, `compileSdkVersion: 29` |
-| **Sponsors / Developers** | Habesha Breweries S.C. (`www.habeshabreweries.com`) & E-Lexicon Technology Solutions (`www.elexicontech.com`) |
-| **Orientation** | Portrait-locked (`screenOrientation="1"`) across main activities |
-| **Target Device Tested** | `BNE-LX1` (1080×2400 px, physical density 480 dpi, override density 408 dpi) |
+- **Dual Calendar System (`EC` ↔ `GC`)**: Seamless switching between the 13-month Ethiopian Calendar and 12-month Gregorian Calendar on Home, Year Overview, National Holidays, and Personal Events.
+- **Ge'ez & Arabic Numerals**: Toggle between Ethiopic Ge'ez numerals (`፩–፴`, `፳፻፲፱`) and Arabic numerals across the app and Android home screen widgets.
+- **12 Ethiopian National & Religious Holidays**: Includes fixed civic/religious holidays, Bahire Hasab Easter (`Fasika`) and Good Friday (`Siklet`), and Hijri lunar holidays (`Eid al-Fitr`, `Eid al-Adha`, `Mawlid`) with search and category filtering.
+- **Bi-Directional Date Converter & Duration Calculator**: Synchronized Ethiopian ↔ Gregorian date conversion with Years / Months / Days and total-day duration delta.
+- **Personal Events & Exact Reminders**: Offline local storage (`SQLite` on Android, `NSUserDefaults` on iOS) with Ethiopian 12-hour sun-clock scheduling (`ጠዋት / ቀን / ምሽት / ሌሊት`) and `AlarmManager` / `UNUserNotificationCenter` notifications.
+- **Ethiopian Design System**: **Abbay Night** (Dark) and **Soft Ivory** (Light) themes inspired by the Blue Nile, Lake Tana, Ethiopian Highlands, and Warm Gold craftsmanship, paired with Amharic and English localization.
+- **Android Home Screen Widgets**: `4×1` Week Strip, `3×2` Dual EC/GC Card, and `4×3` Events Agenda.
 
----
+## Project Structure
 
-## Repository Index
-
-### 1. Documentation & Specifications (`docs/`)
-- **[01-architecture-and-tech-stack.md](docs/01-architecture-and-tech-stack.md)** — Android components, permissions, Firebase/Facebook integrations, SQLite database schema (all 9 tables in `USER_EVENT_DATABASE`), and `SharedPreferences` storage.
-- **[02-calendar-engine-and-holidays.md](docs/02-calendar-engine-and-holidays.md)** — `CalendarCore` algorithms: Ethiopian ↔ Gregorian conversion, 1899 EC leap-year epoch, Ge'ez numeral formatting, Bahire Hasab Easter/Good Friday math, Hijri 354.37-day Islamic holiday math, Ethiopian 12-hour time conversion, and all 13 National Holidays.
-- **[03-ui-screens-and-components.md](docs/03-ui-screens-and-components.md)** — Screen-by-screen UI anatomy, exact view IDs, layout weights, typography, colors, 3 Home Screen App Widgets (`4x1`, `3x2`, `4x3`), and screenshot references.
-- **[04-user-flows-and-interactions.md](docs/04-user-flows-and-interactions.md)** — Navigation flows, hidden gestures (swipe, long-press, tap popup, bottom sliding drawer, 30-min widget alarm recovery), and Mermaid flowcharts/state diagrams.
-- **[05-settings-and-localization.md](docs/05-settings-and-localization.md)** — Visible & hidden settings toggles, `SharedPreferences` key map, sound effect (`beer_actually.mp3`), and Amharic/English/Ge'ez localization tables.
-
-### 2. Design & Figma Files (`design/`)
-- **[design-tokens.json](design/design-tokens.json)** — W3C Design Tokens (DTCG) / Tokens Studio JSON for colors, typography, spacing, border radii, and month hero assets.
-- **[figma-variables.json](design/figma-variables.json)** — Figma-compatible variables & component frame specifications (Home, Year, Converter, Events, Settings, Day Popup, and 3 Widgets).
-- **[figma-screen-specs.svg](design/figma-screen-specs.svg)** — Vector screen wireframe & UI artboard sheet ready to import directly into Figma/Illustrator.
-- **`design/assets/`** — Extracted month hero illustrations (`image_1.jpg`–`image_13.jpg`), widget previews (`widget_*_preview.jpg`), Lucy brand avatar (`lucy_transparent.png`), and custom switch graphics (`switch_on.png`, `switch_off.png`).
-
-### 3. Interactive UI Prototype (`ui/`)
-- **[habesha-calendar-ui-spec.html](ui/habesha-calendar-ui-spec.html)** — Standalone interactive HTML/CSS/JS prototype faithfully implementing the dark-gold Habesha Calendar UI: 13-month grid with Ge'ez/Arabic toggle, Month/Year view, Day Detail dual-card popup, interactive Date Converter + Age Difference calculator, Holidays drawer, and Settings panel.
-
-### 4. Captured Device Artifacts (`screenshots/` & `ui_dumps/`)
-- 16+ live screenshots (`00_initial.png` through `15_back_to_today.png`) and corresponding Android `uiautomator` XML hierarchy dumps (`00_initial.xml` through `14b_next_month_holidays.xml`).
+- `app/composeApp/` — Shared Compose Multiplatform UI, `CalendarCore`, localization, and Android/iOS platform implementations.
+- `app/iosApp/` — SwiftUI host application and Xcode project.
+- `design/design-tokens.json` — Hara Calendar color, spacing, and corner-radius tokens.

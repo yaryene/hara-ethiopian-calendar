@@ -16,7 +16,7 @@
         <ImageView
             android:layout_width="18dp"
             android:layout_height="18dp"
-            android:src="@drawable/lucy_transparent" />
+            android:src="@drawable/hara_icon" />
 
         <TextView
             android:id="@+id/widget_small_header"

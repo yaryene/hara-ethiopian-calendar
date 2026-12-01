@@ -9,14 +9,14 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@drawable/lucy_transparent"
-        android:label="Hara Calendar - Geez"
-        android:roundIcon="@drawable/lucy_transparent"
+        android:icon="@mipmap/ic_launcher"
+        android:label="Hara Calendar"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.NoActionBar">
 
         <activity
-            android:name="com.habeshacalendar.MainActivity"
+            android:name="com.haracalendar.MainActivity"
             android:exported="true"
             android:screenOrientation="portrait">
             <intent-filter>
@@ -26,11 +26,11 @@
         </activity>
 
         <receiver
-            android:name="com.habeshacalendar.receiver.AlarmReceiver"
+            android:name="com.haracalendar.receiver.AlarmReceiver"
             android:exported="false" />
 
         <receiver
-            android:name="com.habeshacalendar.receiver.BootReceiver"
+            android:name="com.haracalendar.receiver.BootReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -40,9 +40,9 @@
 
         <!-- Small 4x1 Widget -->
         <receiver
-            android:name="com.habeshacalendar.widget.WidgetSmallProvider"
+            android:name="com.haracalendar.widget.WidgetSmallProvider"
             android:exported="true"
-            android:label="Hara Calendar - Geez (4×1)">
+            android:label="Hara Calendar (4×1)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -53,9 +53,9 @@
 
         <!-- Medium 3x2 Widget -->
         <receiver
-            android:name="com.habeshacalendar.widget.WidgetMediumProvider"
+            android:name="com.haracalendar.widget.WidgetMediumProvider"
             android:exported="true"
-            android:label="Hara Calendar - Geez (3×2)">
+            android:label="Hara Calendar (3×2)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -66,9 +66,9 @@
 
         <!-- Large 4x3 Widget -->
         <receiver
-            android:name="com.habeshacalendar.widget.WidgetLargeProvider"
+            android:name="com.haracalendar.widget.WidgetLargeProvider"
             android:exported="true"
-            android:label="Hara Calendar - Geez (4×3)">
+            android:label="Hara Calendar (4×3)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -78,7 +78,7 @@
         </receiver>
 
         <service
-            android:name="com.habeshacalendar.widget.WidgetLargeService"
+            android:name="com.haracalendar.widget.WidgetLargeService"
             android:permission="android.permission.BIND_REMOTEVIEWS"
             android:exported="false" />
 
