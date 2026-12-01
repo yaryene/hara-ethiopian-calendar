@@ -9,7 +9,7 @@ The app uses an **OLED-dark editorial theme** (`#000000` primary canvas, `#19191
 ## 2. Screen-by-Screen UI Anatomy
 
 ### Screen 1: Home Month View (`HomeActivity` + `content_home_drawer.xml`)
-- **Screenshot**: [00_initial.png](file:///Users/mac/IdeaProjects/Apps/ethiopian-calendar-reverse-eng/screenshots/00_initial.png), [14_next_month.png](file:///Users/mac/IdeaProjects/Apps/ethiopian-calendar-reverse-eng/screenshots/14_next_month.png)
+- **Screenshot**: [00_initial.png](../screenshots/00_initial.png), [14_next_month.png](../screenshots/14_next_month.png)
 - **Vertical Layout Split** (`LinearLayout` vertical):
   1. **Hero Banner (`layout_weight="5"`)**:
      - `ImageView#image_month_advert` (`scaleType="centerCrop"`): Full-bleed Ethiopian landmark illustration (`mipmap/image_1.jpg` … `image_13.jpg`), e.g., Axum Obelisk for Hidar (`ሕዳር`), Konso Terraces for Tahsas (`ታህሳስ`), Lalibela for Tir (`ጥር`), Simien Mountains for Yekatit (`የካቲት`).
@@ -37,7 +37,7 @@ The app uses an **OLED-dark editorial theme** (`#000000` primary canvas, `#19191
 ---
 
 ### Screen 2: Holidays & Plans Sliding Drawer (`events_container_scroll` Overlay)
-- **Screenshots**: [11c_bottom_sheet_open.png](file:///Users/mac/IdeaProjects/Apps/ethiopian-calendar-reverse-eng/screenshots/11c_bottom_sheet_open.png), [14b_next_month_holidays.png](file:///Users/mac/IdeaProjects/Apps/ethiopian-calendar-reverse-eng/screenshots/14b_next_month_holidays.png)
+- **Screenshots**: [11c_bottom_sheet_open.png](../screenshots/11c_bottom_sheet_open.png), [14b_next_month_holidays.png](../screenshots/14b_next_month_holidays.png)
 - Expands from bottom over the `4.2`-weight grid area with `#85000000` semi-transparent dark backdrop.
 - Displays `ListView#events_list_container` combining:
   - National Holidays in the viewed month (`template_events_in_month_national_row.xml`) with gold star icon `★` and formatted date (`ታህሳስ ፳፱/29 ልደቱ ለእግዚእነ/ገና/`).
@@ -48,7 +48,7 @@ The app uses an **OLED-dark editorial theme** (`#000000` primary canvas, `#19191
 ---
 
 ### Screen 3: Day Detail Dual-Card Popup (`template_day_detail.xml`)
-- **Screenshot**: [12b_day_tap.png](file:///Users/mac/IdeaProjects/Apps/ethiopian-calendar-reverse-eng/screenshots/12b_day_tap.png)
+- **Screenshot**: [12b_day_tap.png](../screenshots/12b_day_tap.png)
 - Triggered by single-tapping any day cell (when `dayClickShowDetailPreference` is ON).
 - Two side-by-side cards (`minWidth="120dp"` each, `10dp` gap):
   - **Left Card (Ethiopian, `bg_black_transparent_with_border`)**: `text_month_name_ethiopia` (`25sp`, `ሕዳር-22`), `text_day_ethiopian` (`80sp`, `፳፪`), `text_year_ethiopian` (`25sp`, `2019`).
@@ -57,7 +57,7 @@ The app uses an **OLED-dark editorial theme** (`#000000` primary canvas, `#19191
 ---
 
 ### Screen 4: Navigation Drawer (`activity_home_drawer_drawer.xml`)
-- **Screenshot**: [01_drawer.png](file:///Users/mac/IdeaProjects/Apps/ethiopian-calendar-reverse-eng/screenshots/01_drawer.png)
+- **Screenshot**: [01_drawer.png](../screenshots/01_drawer.png)
 - Width `536px` (~`200–220dp` scaled), dark translucent background.
 - **Header (`nav_header_home_drawer.xml`, `120dp` height)**: Centered `lucy_transparent.png` circular mascot illustration (`204×204px` on device).
 - **Menu Items (gold `20dp` icons + Amharic labels)**:
@@ -78,7 +78,7 @@ The app uses an **OLED-dark editorial theme** (`#000000` primary canvas, `#19191
 ---
 
 ### Screen 5: Year Overview (`YearActivity` + `activity_year.xml` + `template_year_month*.xml`)
-- **Screenshot**: [02_year_view.png](file:///Users/mac/IdeaProjects/Apps/ethiopian-calendar-reverse-eng/screenshots/02_year_view.png)
+- **Screenshot**: [02_year_view.png](../screenshots/02_year_view.png)
 - **Top Header Bar (`layout_weight="0.8"`)**: Prev year (`<<`, `#button_prev_year`), Year label (`፳፻፲፱ - ዓ.ም`, `20sp`), Next year (`>>`, `#button_next_year`).
 - **Staggered 2-Column Alternating List (`ListView#year_month_list`, `layout_weight="10"`)**:
   - Odd rows (`template_year_month_reverse.xml`): **Left** = `ImageView` month hero illustration (`alpha=0.8`) with top translucent holiday callout (`layout_event_advertisment`, `#50000000`) & bottom-right landmark title; **Right** = Month title (`14sp` `#F9A114`) + 7-column Ge'ez mini-grid (`ሰ ማ ረ ሐ ዓ ቅ እ`).
@@ -88,7 +88,7 @@ The app uses an **OLED-dark editorial theme** (`#000000` primary canvas, `#19191
 ---
 
 ### Screen 6: Date Converter & Age Calculator (`ConvertorActivity` + `activity_convertor.xml`)
-- **Screenshot**: [03_converter.png](file:///Users/mac/IdeaProjects/Apps/ethiopian-calendar-reverse-eng/screenshots/03_converter.png)
+- **Screenshot**: [03_converter.png](../screenshots/03_converter.png)
 - **Top Title**: `የቀን መቀየሪያ / Date Convertor` (`20sp`, `#777777`).
 - **Ethiopian Picker Row (`ኢት` label + 3 synchronized `NumberPicker` wheels)**: Month (`2` weight), Day (`1.2` weight), Year (`1.5` weight) with `bg_white_transparent_with_border` and `#F9A114` active text. Below right: full formatted Amharic date (`#10A5AF`, `ማክሰኞ፥ ሕዳር 22፥ 2019`).
 - **Gregorian Picker Row (`GC` label + 3 synchronized `NumberPicker` wheels)**: Month, Day, Year. Below right: full formatted English date (`#10A5AF`, `Tuesday, December 1, 2026`).
@@ -97,14 +97,14 @@ The app uses an **OLED-dark editorial theme** (`#000000` primary canvas, `#19191
 ---
 
 ### Screen 7: National Holidays List & Details (`NationalDaysActivity` & `NationalDayDetailsActivity`)
-- **Screenshots**: [04_national_days.png](file:///Users/mac/IdeaProjects/Apps/ethiopian-calendar-reverse-eng/screenshots/04_national_days.png), [04b_national_day_detail.png](file:///Users/mac/IdeaProjects/Apps/ethiopian-calendar-reverse-eng/screenshots/04b_national_day_detail.png)
+- **Screenshots**: [04_national_days.png](../screenshots/04_national_days.png), [04b_national_day_detail.png](../screenshots/04b_national_day_detail.png)
 - **List View**: Year selector header (`<< ፳፻፲፱ - ዓ.ም >>`) + `ListView` rows with info icon `(i)` (`#image_event_icon`), Amharic holiday title (`#text_event_name`), and formatted weekday + date (`#text_event_date`).
 - **Detail View**: Centered hero image (`#national_event_main_image`), gold title (`#national_event_title`), and full historical/cultural Amharic narrative (`#national_event_detail`).
 
 ---
 
 ### Screen 8: Personal Events & Reminders (`UserEventsActivity` + `activity_user_events.xml`)
-- **Screenshot**: [05_user_events.png](file:///Users/mac/IdeaProjects/Apps/ethiopian-calendar-reverse-eng/screenshots/05_user_events.png)
+- **Screenshot**: [05_user_events.png](../screenshots/05_user_events.png)
 - **2-Tab `TabHost`**: `አዲስ ክንዋኔ` (New Event) | `ዝርዝር ክንዋኔዎች` (Events List).
 - **New Event Tab**:
   - `EditText#edit_text_event_name` (`ክንዋኔው`) & `EditText#edit_text_event_place` (`የክንዋኔው ቦታ`)
@@ -128,6 +128,6 @@ The app uses an **OLED-dark editorial theme** (`#000000` primary canvas, `#19191
 
 | Widget | Provider | Min Size | Resize | Update Period | Layout & Purpose | Preview |
 |---|---|---|---|---|---|---|
-| **Small (4×1)** | `WidgetSmallProvider` | `300×40 dp` | H & V | `300,000 ms` | Dual month header + Lucy avatar + 7-day rolling strip (`ቅ–ዓ`) with gold circle on today. | [widget_small_preview.jpg](file:///Users/mac/IdeaProjects/Apps/ethiopian-calendar-reverse-eng/design/assets/widgets/widget_small_preview.jpg) |
-| **Medium (3×2)** | `WidgetProvider` | `200×120 dp` | H & V | `300,000 ms` | Split card: Ethiopian weekday/month/day/year on left, Gregorian on right, Lucy badge in center. | [widget_medium_preview.jpg](file:///Users/mac/IdeaProjects/Apps/ethiopian-calendar-reverse-eng/design/assets/widgets/widget_medium_preview.jpg) |
-| **Large (4×3)** | `WidgetLargeProvider` + `WidgetLargeService` | `300×180 dp` | H & V | `300,000 ms` | Week strip header + scrollable `ListView` of personal events (date, Ethiopian time, title, location, bell/done icons) + `+ አዲስ ዕቅድ` quick-add footer. | [widget_large_preview.jpg](file:///Users/mac/IdeaProjects/Apps/ethiopian-calendar-reverse-eng/design/assets/widgets/widget_large_preview.jpg) |
+| **Small (4×1)** | `WidgetSmallProvider` | `300×40 dp` | H & V | `300,000 ms` | Dual month header + Lucy avatar + 7-day rolling strip (`ቅ–ዓ`) with gold circle on today. | [widget_small_preview.jpg](../design/assets/widgets/widget_small_preview.jpg) |
+| **Medium (3×2)** | `WidgetProvider` | `200×120 dp` | H & V | `300,000 ms` | Split card: Ethiopian weekday/month/day/year on left, Gregorian on right, Lucy badge in center. | [widget_medium_preview.jpg](../design/assets/widgets/widget_medium_preview.jpg) |
+| **Large (4×3)** | `WidgetLargeProvider` + `WidgetLargeService` | `300×180 dp` | H & V | `300,000 ms` | Week strip header + scrollable `ListView` of personal events (date, Ethiopian time, title, location, bell/done icons) + `+ አዲስ ዕቅድ` quick-add footer. | [widget_large_preview.jpg](../design/assets/widgets/widget_large_preview.jpg) |
