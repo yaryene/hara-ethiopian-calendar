@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Habesha Calendar 2 — Reverse-Engineered Interactive UI Prototype</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;600;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-canvas: #000000;
+      --bg-grid: #191919;
+      --bg-scrim-85: rgba(0, 0, 0, 0.85);
+      --bg-scrim-50: rgba(0, 0, 0, 0.5);
+      --gold: #F9A114;
+      --gold-bright: #FDC927;
+      --teal: #10A5AF;
+      --green: #69B634;
+      --text-white: #FFFFFF;
+      --text-active: #CCCCCC;
+      --text-header: #EEEEEE;
+      --text-muted: #AAAAAA;
+      --text-dim: #777777;
+      --text-overflow: #555555;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0d0e12;
+      color: var(--text-active);
+      font-family: 'Noto Sans Ethiopic', 'Roboto', sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 28px;
+      padding: 28px;
+      min-height: 100vh;
+      flex-wrap: wrap;
+    }
+    .phone-frame {
+      width: 375px;
+      height: 780px;
+      background: var(--bg-canvas);
+      border-radius: 34px;
+      border: 3px solid #2c2d35;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.75);
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+    .status-bar {
+      height: 26px;
+      background: rgba(0,0,0,0.6);
+      color: #fff;
+      font-size: 11px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 16px;
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      z-index: 30;
+    }
+    .screen { flex: 1; display: none; flex-direction: column; height: 100%; overflow: hidden; }
+    .screen.active { display: flex; }
+
+    /* Home Screen */
+    .hero {
+      flex: 5;
+      position: relative;
+      background-size: cover;
+      background-position: center;
+      transition: background-image 0.25s ease;
+    }
+    .hamburger {
+      position: absolute;
+      top: 38px; left: 14px;
+      width: 38px; height: 38px;
+      background: rgba(0,0,0,0.35);
+      border: none;
+      border-radius: 8px;
+      color: #fff;
+      font-size: 22px;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .hero-nav-btns {
+      position: absolute;
+      top: 38px; right: 14px;
+      display: flex; gap: 6px;
+    }
+    .hero-nav-btns button {
+      background: rgba(0,0,0,0.45);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: #fff;
+      padding: 6px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .hero-overlay {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 118px;
+      background: linear-gradient(transparent, var(--bg-scrim-85) 28%);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding-bottom: 6px;
+    }
+    .month-year-title {
+      color: var(--gold);
+      font-size: 18px;
+      font-weight: 700;
+      text-align: center;
+      cursor: pointer;
+      padding: 4px 0 2px;
+    }
+    .today-banner {
+      color: var(--gold);
+      font-size: 10.5px;
+      text-align: center;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      padding: 2px 0 6px;
+    }
+    .weekday-row {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      color: var(--text-header);
+      font-size: 11px;
+      text-align: center;
+      padding: 4px 4px 2px;
+      background: rgba(0,0,0,0.45);
+    }
+
+    .grid-area {
+      flex: 4.2;
+      background: var(--bg-grid);
+      position: relative;
+      padding: 8px 6px;
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      grid-template-rows: repeat(6, 1fr);
+      gap: 2px;
+    }
+    .day-cell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      cursor: pointer;
+      position: relative;
+      user-select: none;
+      transition: background 0.15s;
+    }
+    .day-cell:hover { background: rgba(255,255,255,0.06); }
+    .day-cell.today { border: 1.8px solid var(--gold); }
+    .day-cell .et-num { font-size: 16px; line-height: 1.1; color: var(--text-active); }
+    .day-cell .gc-num { font-size: 9px; color: var(--text-muted); margin-top: 2px; }
+    .day-cell .sub-num {
+      position: absolute;
+      right: 4px; top: 8px;
+      font-size: 8px;
+      color: var(--text-dim);
+    }
+    .day-cell.overflow .et-num, .day-cell.overflow .gc-num { color: var(--text-overflow); }
+    .day-cell.sunday .et-num, .day-cell.sunday .gc-num,
+    .day-cell.holiday .et-num, .day-cell.holiday .gc-num { color: var(--gold); font-weight: 700; }
+
+    .bottom-handle {
+      flex: 0.55;
+      background: var(--bg-canvas);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      border-top: 1px solid #1e1e1e;
+    }
+    .triangle-up {
+      width: 0; height: 0;
+      border-left: 7px solid transparent;
+      border-right: 7px solid transparent;
+      border-bottom: 7px solid var(--gold);
+      margin-bottom: 3px;
+    }
+    .bottom-handle span { color: var(--gold); font-size: 13px; }
+
+    /* Bottom Sheet Overlay */
+    .bottom-sheet {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      height: 360px;
+      background: rgba(0,0,0,0.92);
+      border-top: 1px solid #333;
+      transform: translateY(100%);
+      transition: transform 0.25s ease;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      padding: 14px;
+    }
+    .bottom-sheet.open { transform: translateY(0); }
+    .sheet-list { flex: 1; overflow-y: auto; }
+    .sheet-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 4px;
+      border-bottom: 1px solid #222;
+      color: var(--gold);
+      font-size: 13px;
+    }
+    .sheet-close {
+      align-self: center;
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      background: #444;
+      color: #000;
+      border: none;
+      font-weight: 700;
+      font-size: 16px;
+      cursor: pointer;
+      margin-bottom: 4px;
+    }
+
+    /* Navigation Drawer */
+    .drawer-backdrop {
+      position: absolute; inset: 0;
+      background: rgba(0,0,0,0.65);
+      z-index: 40;
+      display: none;
+    }
+    .drawer-backdrop.open { display: block; }
+    .drawer {
+      position: absolute;
+      top: 0; bottom: 0; left: 0;
+      width: 225px;
+      background: rgba(14, 16, 22, 0.96);
+      z-index: 45;
+      transform: translateX(-100%);
+      transition: transform 0.22s ease;
+      display: flex;
+      flex-direction: column;
+      padding-top: 26px;
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer-header {
+      height: 110px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-bottom: 1px solid #2a2d36;
+    }
+    .drawer-header img { width: 76px; height: 76px; object-fit: contain; }
+    .drawer-item {
+      display: flex; align-items: center; gap: 14px;
+      padding: 12px 18px;
+      color: #ddd;
+      font-size: 13.5px;
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      text-align: left;
+      width: 100%;
+    }
+    .drawer-item:hover { background: rgba(249,161,20,0.12); color: var(--gold); }
+    .drawer-item .ico { color: var(--gold); width: 18px; text-align: center; }
+
+    /* Day Detail Popup */
+    .popup-backdrop {
+      position: absolute; inset: 0;
+      background: rgba(0,0,0,0.6);
+      z-index: 50;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .popup-backdrop.open { display: flex; }
+    .dual-card {
+      display: flex;
+      gap: 12px;
+      padding: 14px;
+    }
+    .day-card {
+      width: 122px;
+      padding: 12px 8px;
+      text-align: center;
+      border: 1px solid #555;
+      background: rgba(15,15,15,0.92);
+    }
+    .day-card.gc { background: rgba(255,255,255,0.16); border-color: #999; }
+    .day-card .m { font-size: 16px; color: var(--text-dim); }
+    .day-card .d { font-size: 52px; color: var(--text-active); line-height: 1.2; font-weight: 600; }
+    .day-card .y { font-size: 16px; color: var(--text-dim); }
+    .day-card.gc .m, .day-card.gc .y { color: #bbb; }
+
+    /* Sub-screens */
+    .sub-header {
+      padding: 36px 14px 12px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid #222;
+      background: #080808;
+    }
+    .sub-header h2 { font-size: 16px; color: var(--gold); font-weight: 600; }
+    .back-btn { background: transparent; border: 1px solid #333; color: #ddd; padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+    .sub-body { flex: 1; overflow-y: auto; padding: 14px; }
+
+    /* Converter */
+    .conv-box { border: 1px solid #333; padding: 10px; border-radius: 6px; margin-bottom: 8px; background: #0c0c0c; }
+    .conv-row { display: grid; grid-template-columns: 60px 1fr 1fr 1fr; gap: 6px; align-items: center; }
+    .conv-label { font-size: 24px; color: var(--text-dim); text-align: center; }
+    .conv-row select {
+      background: #2b2b2b; color: var(--gold); border: 1px solid #444;
+      padding: 8px 4px; border-radius: 4px; font-size: 13px; text-align: center;
+    }
+    .conv-result { text-align: right; color: var(--teal); font-size: 12px; margin-bottom: 12px; }
+    .age-block { display: flex; flex-direction: column; gap: 14px; padding: 14px 10px; }
+    .age-item { display: flex; align-items: baseline; gap: 8px; color: var(--text-dim); }
+    .age-item strong { font-size: 28px; font-weight: 400; color: var(--text-active); }
+
+    /* Settings */
+    .pref-row {
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(255,255,255,0.12);
+      padding: 12px;
+      margin-bottom: 10px;
+      border-radius: 4px;
+      font-size: 13px;
+      color: var(--text-active);
+    }
+    .gold-switch {
+      width: 52px; height: 26px;
+      background: #080808;
+      border: 1px solid #555;
+      border-radius: 3px;
+      position: relative;
+      cursor: pointer;
+    }
+    .gold-switch::after {
+      content: '';
+      position: absolute;
+      top: 2px; left: 2px;
+      width: 24px; height: 20px;
+      background: linear-gradient(180deg, #e5c470, #b88a2e);
+      border-radius: 2px;
+      transition: transform 0.18s ease;
+    }
+    .gold-switch.on::after { transform: translateX(22px); }
+
+    /* Year grid */
+    .year-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid #1f1f1f;
+      padding-bottom: 10px;
+    }
+    .year-photo {
+      height: 112px;
+      background-size: cover;
+      background-position: center;
+      position: relative;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .year-photo .tag {
+      background: rgba(0,0,0,0.65);
+      color: var(--gold);
+      font-size: 9px;
+      padding: 3px 5px;
+    }
+    .mini-month h4 { color: var(--gold); font-size: 12px; text-align: center; margin-bottom: 4px; }
+    .mini-grid {
+      display: grid; grid-template-columns: repeat(7, 1fr);
+      font-size: 8.5px; text-align: center; gap: 2px;
+    }
+
+    /* Spec Sidebar */
+    .spec-panel {
+      max-width: 440px;
+      background: #14161c;
+      border: 1px solid #262934;
+      border-radius: 18px;
+      padding: 22px;
+    }
+    .spec-panel h1 { font-size: 18px; color: var(--gold); margin-bottom: 8px; }
+    .spec-panel p { font-size: 13px; color: #b4b9c5; line-height: 1.5; margin-bottom: 14px; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .chip {
+      background: #1d202b; border: 1px solid #303444; color: #e2e6ef;
+      padding: 6px 10px; border-radius: 8px; font-size: 12px; cursor: pointer;
+    }
+    .chip.active { border-color: var(--gold); color: var(--gold); }
+    .swatch-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .swatch {
+      display: flex; align-items: center; gap: 8px;
+      background: #191b24; padding: 8px; border-radius: 8px; font-size: 11.5px;
+    }
+    .swatch i { width: 20px; height: 20px; border-radius: 4px; border: 1px solid #444; display: inline-block; }
+  </style>
+</head>
+<body>
+  <div class="phone-frame">
+    <div class="status-bar"><span>11:31</span><span>4G · 41%</span></div>
+
+    <!-- SCREEN: HOME -->
+    <div class="screen active" id="scr-home">
+      <div class="hero" id="hero-banner">
+        <button class="hamburger" onclick="toggleDrawer(true)">☰</button>
+        <div class="hero-nav-btns">
+          <button onclick="shiftMonth(-1)">◀</button>
+          <button onclick="shiftMonth(1)">▶</button>
+        </div>
+        <div class="hero-overlay">
+          <div class="month-year-title" id="month-year-title" onclick="goToday()">ሕዳር ፳፻፲፱</div>
+          <button class="today-banner" id="today-banner" onclick="goToday()"></button>
+          <div class="weekday-row">
+            <span>ሰኞ</span><span>ማክሰኞ</span><span>ረቡዕ</span><span>ሐሙስ</span><span>ዓርብ</span><span>ቅዳሜ</span><span>እሁድ</span>
+          </div>
+        </div>
+      </div>
+      <div class="grid-area" id="month-grid"></div>
+      <div class="bottom-handle" onclick="toggleBottomSheet(true)">
+        <div class="triangle-up"></div>
+        <span>በዓላትና ዕቅዶች</span>
+      </div>
+
+      <div class="bottom-sheet" id="bottom-sheet">
+        <div class="sheet-list" id="sheet-list"></div>
+        <button class="sheet-close" onclick="toggleBottomSheet(false)">✕</button>
+        <div style="text-align:center;color:var(--gold);font-size:12px;">በዓላትና ዕቅዶች</div>
+      </div>
+    </div>
+
+    <!-- SCREEN: YEAR -->
+    <div class="screen" id="scr-year">
+      <div class="sub-header">
+        <button class="back-btn" onclick="showScreen('home')">←</button>
+        <h2><button class="back-btn" onclick="shiftYear(-1)">«</button> <span id="year-title">፳፻፲፱ - ዓ.ም</span> <button class="back-btn" onclick="shiftYear(1)">»</button></h2>
+        <span style="width:28px"></span>
+      </div>
+      <div class="sub-body" id="year-list"></div>
+    </div>
+
+    <!-- SCREEN: CONVERTER -->
+    <div class="screen" id="scr-converter">
+      <div class="sub-header">
+        <button class="back-btn" onclick="showScreen('home')">←</button>
+        <h2>የቀን መቀየሪያ / Date Convertor</h2>
+        <span style="width:28px"></span>
+      </div>
+      <div class="sub-body">
+        <div class="conv-box">
+          <div class="conv-row">
+            <div class="conv-label">ኢት</div>
+            <select id="et-m" onchange="convertFromET()"></select>
+            <select id="et-d" onchange="convertFromET()"></select>
+            <select id="et-y" onchange="convertFromET()"></select>
+          </div>
+        </div>
+        <div class="conv-result" id="conv-et-str"></div>
+
+        <div class="conv-box">
+          <div class="conv-row">
+            <div class="conv-label">GC</div>
+            <select id="gc-m" onchange="convertFromGC()"></select>
+            <select id="gc-d" onchange="convertFromGC()"></select>
+            <select id="gc-y" onchange="convertFromGC()"></select>
+          </div>
+        </div>
+        <div class="conv-result" id="conv-gc-str"></div>
+
+        <div class="age-block">
+          <div class="age-item"><strong id="diff-y">0</strong><span>ዓመት (Years)</span></div>
+          <div class="age-item"><strong id="diff-m">0</strong><span>ወር (Months)</span></div>
+          <div class="age-item"><strong id="diff-d">0</strong><span>ቀን (Days)</span></div>
+        </div>
+        <div style="text-align:right;padding-right:8px;">
+          <button onclick="resetConverter()" style="background:none;border:none;color:var(--teal);font-size:13px;cursor:pointer;">ዛሬ/TODAY</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SCREEN: NATIONAL DAYS -->
+    <div class="screen" id="scr-holidays">
+      <div class="sub-header">
+        <button class="back-btn" onclick="showScreen('home')">←</button>
+        <h2>ብሔራዊ ቀናት (2019 EC)</h2>
+        <span style="width:28px"></span>
+      </div>
+      <div class="sub-body" id="holidays-list"></div>
+    </div>
+
+    <!-- SCREEN: SETTINGS -->
+    <div class="screen" id="scr-settings">
+      <div class="sub-header">
+        <button class="back-btn" onclick="showScreen('home')">←</button>
+        <h2>የሐበሻ ቀን መቁጠሪያ ምርጫዎች</h2>
+        <span style="width:28px"></span>
+      </div>
+      <div class="sub-body">
+        <div class="pref-row">
+          <span>የግዕዝ ቁጥሮችን ለመተግበሪያው ተጠቀም</span>
+          <div class="gold-switch on" id="sw-geez" onclick="togglePref('geez', this)"></div>
+        </div>
+        <div class="pref-row">
+          <span>የግዕዝ ቁጥሮችን ለመግብር (Widget) ተጠቀም</span>
+          <div class="gold-switch on" onclick="this.classList.toggle('on')"></div>
+        </div>
+        <div class="pref-row">
+          <span>ድምጽ ይኑር (Sound Effect)</span>
+          <div class="gold-switch on" onclick="this.classList.toggle('on')"></div>
+        </div>
+        <div class="pref-row">
+          <span>ቀንን በመጫን ተጨማሪ ዕይታ (Day Popup)</span>
+          <div class="gold-switch on" id="sw-popup" onclick="togglePref('popup', this)"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DRAWER -->
+    <div class="drawer-backdrop" id="drawer-backdrop" onclick="toggleDrawer(false)"></div>
+    <div class="drawer" id="drawer">
+      <div class="drawer-header"><img src="../design/assets/icons/lucy_transparent.png" alt="Lucy Mascot"></div>
+      <button class="drawer-item" onclick="navTo('year')"><span class="ico">⊞</span><span>ዓመት (Year)</span></button>
+      <button class="drawer-item" onclick="navTo('converter')"><span class="ico">⇄</span><span>የቀን መቀየሪያ (Converter)</span></button>
+      <button class="drawer-item" onclick="navTo('holidays')"><span class="ico">★</span><span>ብሔራዊ ቀናት (Holidays)</span></button>
+      <button class="drawer-item" onclick="navTo('settings')"><span class="ico">⚙</span><span>አማራጭ (Settings)</span></button>
+      <button class="drawer-item" onclick="navTo('home')"><span class="ico">⌂</span><span>ወር (Home Month)</span></button>
+    </div>
+
+    <!-- DAY DETAIL POPUP -->
+    <div class="popup-backdrop" id="popup-backdrop" onclick="this.classList.remove('open')">
+      <div class="dual-card" onclick="event.stopPropagation()">
+        <div class="day-card">
+          <div class="m" id="pop-et-m">ሕዳር-22</div>
+          <div class="d" id="pop-et-d">፳፪</div>
+          <div class="y" id="pop-et-y">2019</div>
+        </div>
+        <div class="day-card gc">
+          <div class="m" id="pop-gc-m">December</div>
+          <div class="d" id="pop-gc-d">1</div>
+          <div class="y" id="pop-gc-y">2026</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- INTERACTIVE SPEC PANEL -->
+  <div class="spec-panel">
+    <h1>Habesha Calendar 2 — Interactive UI Spec</h1>
+    <p>Live web reconstruction of <code>com.habeshabreweries.calendar</code> v2.1. Switch screens below, tap any day cell for the dual ET/GC popup, toggle Ge'ez numerals in Settings, or test the bi-directional Ethiopian ↔ Gregorian converter.</p>
+    <div class="chip-row">
+      <button class="chip active" onclick="showScreen('home')">Month Home</button>
+      <button class="chip" onclick="showScreen('year')">13-Month Year</button>
+      <button class="chip" onclick="showScreen('converter')">Date Converter</button>
+      <button class="chip" onclick="showScreen('holidays')">National Holidays</button>
+      <button class="chip" onclick="showScreen('settings')">Settings</button>
+    </div>
+    <h1 style="font-size:14px;margin-top:6px;">Extracted Color Palette</h1>
+    <div class="swatch-grid">
+      <div class="swatch"><i style="background:#000000"></i><span>Canvas <code>#000000</code></span></div>
+      <div class="swatch"><i style="background:#191919"></i><span>Grid <code>#191919</code></span></div>
+      <div class="swatch"><i style="background:#F9A114"></i><span>Gold <code>#F9A114</code></span></div>
+      <div class="swatch"><i style="background:#10A5AF"></i><span>Teal <code>#10A5AF</code></span></div>
+      <div class="swatch"><i style="background:#CCCCCC"></i><span>Day Text <code>#CCCCCC</code></span></div>
+      <div class="swatch"><i style="background:#555555"></i><span>Overflow <code>#555555</code></span></div>
+    </div>
+  </div>
+
+  <script>
+    const ET_MONTHS = ['መስከረም','ጥቅምት','ሕዳር','ታህሳስ','ጥር','የካቲት','መጋቢት','ሚያዝያ','ግንቦት','ሰኔ','ሐምሌ','ነሐሴ','ጳጉሜ'];
+    const GC_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    const ET_DAYS_FULL = ['ሰኞ','ማክሰኞ','ረቡዕ','ሐሙስ','ዓርብ','ቅዳሜ','እሁድ'];
+    const GC_DAYS_FULL = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+    const GEEZ = ['፩','፪','፫','፬','፭','፮','፯','፰','፱','፲','፲፩','፲፪','፲፫','፲፬','፲፭','፲፮','፲፯','፲፰','፲፱','፳','፳፩','፳፪','፳፫','፳፬','፳፭','፳፮','፳፯','፳፰','፳፱','፴'];
+
+    const FIXED_HOLIDAYS = [
+      { m: 0, d: 1, name: 'የኢትዮጵያ አዲስ ዓመት/እንቁጣጣሽ/', dateLabel: 'አርብ, መስከረም 1' },
+      { m: 0, d: 17, name: 'የመስቀል በዓል', dateLabel: 'እሁድ, መስከረም 17' },
+      { m: 3, d: 29, name: 'ልደቱ ለእግዚእነ/ገና/', dateLabel: 'ሐሙስ, ታህሳስ 29' },
+      { m: 4, d: 11, name: 'የጥምቀት በዓል', dateLabel: 'ማክሰኞ, ጥር 11' },
+      { m: 5, d: 23, name: 'የአድዋ ድል በዓል', dateLabel: 'ማክሰኞ, የካቲት 23' },
+      { m: 5, d: 29, name: 'የኢድ አልፈጥር በዓል (2019)', dateLabel: 'ሰኞ, የካቲት 29' },
+      { m: 7, d: 22, name: 'የስቅለት በዓል (2019)', dateLabel: 'አርብ, ሚያዝያ 22' },
+      { m: 7, d: 23, name: 'የላባደሮች ቀን', dateLabel: 'ቅዳሜ, ሚያዝያ 23' },
+      { m: 7, d: 24, name: 'የትንሳኤ በዓል (2019)', dateLabel: 'እሁድ, ሚያዝያ 24' },
+      { m: 7, d: 27, name: 'የአርበኞች የድል ቀን', dateLabel: 'ረቡዕ, ሚያዝያ 27' },
+      { m: 8, d: 9, name: 'የኢድ አልአድሀ/አረፋ/ በዓል (2019)', dateLabel: 'ሰኞ, ግንቦት 9' },
+      { m: 8, d: 20, name: 'ደርግ የወደቀበት ቀን', dateLabel: 'አርብ, ግንቦት 20' },
+      { m: 11, d: 9, name: 'የመውሊድ በዓል (2019)', dateLabel: 'እሁድ, ነሐሴ 9' }
+    ];
+
+    const isEtLeap = (y) => y >= 1899 && (y - 1899) % 4 === 0;
+    const isGcLeap = (y) => (y % 4 === 0 && y % 100 !== 0) || (y % 400 === 0);
+
+    // Accurate JDN-based EC <-> GC matching Ethiopian calendar epoch
+    function etToJdn(d, m0, y) {
+      return 1723856 + 365 + 365 * (y - 1) + Math.floor(y / 4) + 30 * m0 + d - 1;
+    }
+    function jdnToEt(jdn) {
+      const r = (jdn - 1723856) % 1461;
+      const n = (r % 365) + 365 * Math.floor(r / 1460);
+      const y = 4 * Math.floor((jdn - 1723856) / 1461) + Math.floor(r / 365) - Math.floor(r / 1460);
+      const m0 = Math.floor(n / 30);
+      const d = (n % 30) + 1;
+      return { d, m0, y };
+    }
+    function gcToJdn(d, m1, y) {
+      const a = Math.floor((14 - m1) / 12);
+      const yy = y + 4800 - a;
+      const mm = m1 + 12 * a - 3;
+      return d + Math.floor((153 * mm + 2) / 5) + 365 * yy + Math.floor(yy / 4) - Math.floor(yy / 100) + Math.floor(yy / 400) - 32045;
+    }
+    function jdnToGc(jdn) {
+      const a = jdn + 32044;
+      const b = Math.floor((4 * a + 3) / 146097);
+      const c = a - Math.floor((146097 * b) / 4);
+      const dd = Math.floor((4 * c + 3) / 1461);
+      const e = c - Math.floor((1461 * dd) / 4);
+      const m = Math.floor((5 * e + 2) / 153);
+      return {
+        d: e - Math.floor((153 * m + 2) / 5) + 1,
+        m1: m + 3 - 12 * Math.floor(m / 10),
+        y: 100 * b + dd - 4800 + Math.floor(m / 10)
+      };
+    }
+    const formatGeezYear = (y) => {
+      if (y >= 2000 && y < 2100) {
+        const rem = y - 2000;
+        if (rem === 0) return '፳፻';
+        const tens = Math.floor(rem / 10), ones = rem % 10;
+        const tensCh = ['','፲','፳','፴','፵','፶','፷','፸','፹','፺'][tens];
+        const onesCh = ['','፩','፪','፫','፬','፭','፮','፯','፰','፱'][ones];
+        return '፳፻' + tensCh + onesCh;
+      }
+      return String(y);
+    };
+
+    const TODAY_GC = { d: 1, m1: 12, y: 2026 };
+    const TODAY_ET = jdnToEt(gcToJdn(TODAY_GC.d, TODAY_GC.m1, TODAY_GC.y)); // Hidar 22, 2019
+    let viewMonth0 = TODAY_ET.m0;
+    let viewYear = TODAY_ET.y;
+    let yearViewYear = TODAY_ET.y;
+    let prefs = { geez: true, popup: true };
+
+    function toDisplayDay(d) { return prefs.geez ? (GEEZ[d - 1] || d) : d; }
+
+    function renderMonth() {
+      const hero = document.getElementById('hero-banner');
+      hero.style.backgroundImage = `url('../design/assets/months/image_${viewMonth0 + 1}.jpg')`;
+      document.getElementById('month-year-title').textContent = `${ET_MONTHS[viewMonth0]} ${formatGeezYear(viewYear)}`;
+      document.getElementById('today-banner').textContent =
+        `ዛሬ: ${ET_MONTHS[TODAY_ET.m0]} ${TODAY_ET.d}, ${TODAY_ET.y} | TODAY: DEC ${TODAY_GC.d}, ${TODAY_GC.y}`;
+
+      const grid = document.getElementById('month-grid');
+      grid.innerHTML = '';
+      const firstJdn = etToJdn(1, viewMonth0, viewYear);
+      const startDow = firstJdn % 7; // 0=Mon .. 6=Sun
+      const monthDays = viewMonth0 === 12 ? (isEtLeap(viewYear) ? 6 : 5) : 30;
+      const prevM0 = viewMonth0 === 0 ? 12 : viewMonth0 - 1;
+      const prevY = viewMonth0 === 0 ? viewYear - 1 : viewYear;
+      const prevDays = prevM0 === 12 ? (isEtLeap(prevY) ? 6 : 5) : 30;
+
+      for (let i = 0; i < 42; i++) {
+        const cell = document.createElement('div');
+        cell.className = 'day-cell';
+        let d, m0 = viewMonth0, y = viewYear, overflow = false;
+        if (i < startDow) {
+          d = prevDays - (startDow - 1 - i);
+          m0 = prevM0; y = prevY; overflow = true;
+        } else if (i - startDow >= monthDays) {
+          d = (i - startDow - monthDays) + 1;
+          m0 = viewMonth0 === 12 ? 0 : viewMonth0 + 1;
+          y = viewMonth0 === 12 ? viewYear + 1 : viewYear;
+          overflow = true;
+        } else {
+          d = i - startDow + 1;
+        }
+        if (overflow) cell.classList.add('overflow');
+        if ((i + 1) % 7 === 0 && !overflow) cell.classList.add('sunday');
+        if (!overflow && FIXED_HOLIDAYS.some(h => h.m === m0 && h.d === d)) cell.classList.add('holiday');
+        if (!overflow && d === TODAY_ET.d && m0 === TODAY_ET.m0 && y === TODAY_ET.y) cell.classList.add('today');
+
+        const gc = jdnToGc(etToJdn(d, m0, y));
+        cell.innerHTML = `<span class="et-num">${toDisplayDay(d)}</span>` +
+                         (prefs.geez ? `<span class="sub-num">${d}</span>` : '') +
+                         `<span class="gc-num">${gc.d}</span>`;
+        cell.onclick = () => openDayPopup(d, m0, y, gc);
+        grid.appendChild(cell);
+      }
+
+      // Render bottom sheet holidays for viewed month
+      const list = document.getElementById('sheet-list');
+      const mHols = FIXED_HOLIDAYS.filter(h => h.m === viewMonth0);
+      list.innerHTML = mHols.length
+        ? mHols.map(h => `<div class="sheet-item"><span>★</span><span>${ET_MONTHS[h.m]} ${GEEZ[h.d-1]}/${h.d} — ${h.name}</span></div>`).join('')
+        : `<div class="sheet-item" style="justify-content:center;border:none;">በዚህ ወር ምንም ብሔራዊ ቀን ወይም የግል ክንዋኔ አልተገኘም።</div>`;
+    }
+
+    function openDayPopup(d, m0, y, gc) {
+      if (!prefs.popup) return;
+      document.getElementById('pop-et-m').textContent = `${ET_MONTHS[m0]}-${d}`;
+      document.getElementById('pop-et-d').textContent = toDisplayDay(d);
+      document.getElementById('pop-et-y').textContent = y;
+      document.getElementById('pop-gc-m').textContent = GC_MONTHS[gc.m1 - 1];
+      document.getElementById('pop-gc-d').textContent = gc.d;
+      document.getElementById('pop-gc-y').textContent = gc.y;
+      document.getElementById('popup-backdrop').classList.add('open');
+    }
+
+    function shiftMonth(delta) {
+      viewMonth0 += delta;
+      if (viewMonth0 > 12) { viewMonth0 = 0; viewYear++; }
+      if (viewMonth0 < 0) { viewMonth0 = 12; viewYear--; }
+      renderMonth();
+    }
+    function goToday() { viewMonth0 = TODAY_ET.m0; viewYear = TODAY_ET.y; renderMonth(); }
+    function toggleDrawer(open) {
+      document.getElementById('drawer').classList.toggle('open', open);
+      document.getElementById('drawer-backdrop').classList.toggle('open', open);
+    }
+    function toggleBottomSheet(open) { document.getElementById('bottom-sheet').classList.toggle('open', open); }
+    function navTo(name) { toggleDrawer(false); showScreen(name); }
+    function showScreen(name) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      document.getElementById(`scr-${name}`).classList.add('active');
+      document.querySelectorAll('.chip').forEach((c, idx) => {
+        c.classList.toggle('active', ['home','year','converter','holidays','settings'][idx] === name);
+      });
+      if (name === 'year') renderYear();
+      if (name === 'holidays') renderHolidays();
+    }
+    function togglePref(key, el) {
+      prefs[key] = !prefs[key];
+      el.classList.toggle('on', prefs[key]);
+      renderMonth();
+    }
+
+    function renderYear() {
+      document.getElementById('year-title').textContent = `${formatGeezYear(yearViewYear)} - ዓ.ም`;
+      const container = document.getElementById('year-list');
+      container.innerHTML = '';
+      for (let m0 = 0; m0 < 13; m0++) {
+        const row = document.createElement('div');
+        row.className = 'year-row';
+        const mHols = FIXED_HOLIDAYS.filter(h => h.m === m0).map(h => `${ET_MONTHS[m0]} ${h.d} - ${h.name}`).join('<br>');
+        const photo = `<div class="year-photo" style="background-image:url('../design/assets/months/image_${m0+1}.jpg')">${mHols ? `<div class="tag">${mHols}</div>` : ''}</div>`;
+        const startDow = etToJdn(1, m0, yearViewYear) % 7;
+        const mDays = m0 === 12 ? (isEtLeap(yearViewYear) ? 6 : 5) : 30;
+        let cells = ['ሰ','ማ','ረ','ሐ','ዓ','ቅ','እ'].map(w => `<span style="color:#888">${w}</span>`).join('');
+        for (let i = 0; i < startDow; i++) cells += '<span></span>';
+        for (let d = 1; d <= mDays; d++) {
+          const isHol = FIXED_HOLIDAYS.some(h => h.m === m0 && h.d === d) || ((startDow + d) % 7 === 0);
+          cells += `<span style="color:${isHol ? 'var(--gold)' : '#ccc'}">${toDisplayDay(d)}</span>`;
+        }
+        const grid = `<div class="mini-month" style="cursor:pointer" onclick="viewMonth0=${m0};viewYear=${yearViewYear};renderMonth();showScreen('home');"><h4>${ET_MONTHS[m0]}</h4><div class="mini-grid">${cells}</div></div>`;
+        row.innerHTML = (m0 % 2 === 0) ? (photo + grid) : (grid + photo);
+        container.appendChild(row);
+      }
+    }
+    function shiftYear(delta) { yearViewYear += delta; renderYear(); }
+
+    function renderHolidays() {
+      document.getElementById('holidays-list').innerHTML = FIXED_HOLIDAYS.map(h =>
+        `<div style="display:flex;justify-content:space-between;padding:12px 4px;border-bottom:1px solid #222;color:var(--gold);font-size:12.5px;">
+          <span>ⓘ ${h.name}</span><span style="color:#b88635">${h.dateLabel}</span>
+        </div>`).join('');
+    }
+
+    function initConverter() {
+      const etM = document.getElementById('et-m'), etD = document.getElementById('et-d'), etY = document.getElementById('et-y');
+      const gcM = document.getElementById('gc-m'), gcD = document.getElementById('gc-d'), gcY = document.getElementById('gc-y');
+      etM.innerHTML = ET_MONTHS.map((n, i) => `<option value="${i}">${n}</option>`).join('');
+      etD.innerHTML = Array.from({length: 30}, (_, i) => `<option value="${i+1}">${i+1}</option>`).join('');
+      etY.innerHTML = Array.from({length: 120}, (_, i) => `<option value="${1930+i}">${1930+i}</option>`).join('');
+      gcM.innerHTML = GC_MONTHS.map((n, i) => `<option value="${i+1}">${n}</option>`).join('');
+      gcD.innerHTML = Array.from({length: 31}, (_, i) => `<option value="${i+1}">${i+1}</option>`).join('');
+      gcY.innerHTML = Array.from({length: 120}, (_, i) => `<option value="${1938+i}">${1938+i}</option>`).join('');
+      resetConverter();
+    }
+    function resetConverter() {
+      document.getElementById('et-m').value = TODAY_ET.m0;
+      document.getElementById('et-d').value = TODAY_ET.d;
+      document.getElementById('et-y').value = TODAY_ET.y;
+      convertFromET();
+    }
+    function convertFromET() {
+      const m0 = +document.getElementById('et-m').value;
+      let d = +document.getElementById('et-d').value;
+      const y = +document.getElementById('et-y').value;
+      const maxD = m0 === 12 ? (isEtLeap(y) ? 6 : 5) : 30;
+      if (d > maxD) { d = maxD; document.getElementById('et-d').value = d; }
+      const jdn = etToJdn(d, m0, y);
+      const gc = jdnToGc(jdn);
+      document.getElementById('gc-m').value = gc.m1;
+      document.getElementById('gc-d').value = gc.d;
+      document.getElementById('gc-y').value = gc.y;
+      updateConverterLabels(d, m0, y, gc, jdn);
+    }
+    function convertFromGC() {
+      const m1 = +document.getElementById('gc-m').value;
+      let d = +document.getElementById('gc-d').value;
+      const y = +document.getElementById('gc-y').value;
+      const maxD = [31, isGcLeap(y)?29:28, 31,30,31,30,31,31,30,31,30,31][m1-1];
+      if (d > maxD) { d = maxD; document.getElementById('gc-d').value = d; }
+      const jdn = gcToJdn(d, m1, y);
+      const et = jdnToEt(jdn);
+      document.getElementById('et-m').value = et.m0;
+      document.getElementById('et-d').value = et.d;
+      document.getElementById('et-y').value = et.y;
+      updateConverterLabels(et.d, et.m0, et.y, {d, m1, y}, jdn);
+    }
+    function updateConverterLabels(ed, em0, ey, gc, jdn) {
+      const dow = jdn % 7;
+      document.getElementById('conv-et-str').textContent = `${ET_DAYS_FULL[dow]}፥ ${ET_MONTHS[em0]} ${ed}፥ ${ey}`;
+      document.getElementById('conv-gc-str').textContent = `${GC_DAYS_FULL[dow]}, ${GC_MONTHS[gc.m1-1]} ${gc.d}, ${gc.y}`;
+      const diffDays = Math.abs(jdn - gcToJdn(TODAY_GC.d, TODAY_GC.m1, TODAY_GC.y));
+      const years = Math.floor(diffDays / 365);
+      const months = Math.floor((diffDays % 365) / 30);
+      const days = (diffDays % 365) % 30;
+      document.getElementById('diff-y').textContent = years;
+      document.getElementById('diff-m').textContent = months;
+      document.getElementById('diff-d').textContent = days;
+    }
+
+    initConverter();
+    renderMonth();
+  </script>
+</body>
+</html>

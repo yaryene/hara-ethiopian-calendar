@@ -1,0 +1,20 @@
+# macOS
+.DS_Store
+
+# Gradle / Kotlin / Android build artifacts
+app/.gradle/
+app/.kotlin/
+app/build/
+app/**/build/
+app/local.properties
+app/.idea/
+*.iml
+
+# Xcode user-specific state
+app/iosApp/iosApp.xcodeproj/xcuserdata/
+app/iosApp/iosApp.xcodeproj/project.xcworkspace/xcuserdata/
+
+# Large extracted APK binary & dexdump (>155MB)
+apk/base.apk
+apk/classes_dexdump.txt
+apk/extracted/

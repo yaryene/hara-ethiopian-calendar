@@ -1,0 +1,103 @@
+{
+  "$schema": "https://tr.designtokens.org/format/",
+  "meta": {
+    "appName": "Habesha Calendar 2 (ሐበሻ ቀን መቁጠሪያ ፪)",
+    "package": "com.habeshabreweries.calendar",
+    "version": "2.1",
+    "baseViewport": { "width": 360, "height": 800, "deviceMeasured": "1080x2400 @ 408dpi" }
+  },
+  "color": {
+    "surface": {
+      "canvas": { "$value": "#000000", "$type": "color", "description": "Primary OLED black background (colorBlack)" },
+      "grid": { "$value": "#191919", "$type": "color", "description": "Month calendar grid surface (colorBlackTvOff)" },
+      "overlayDark": { "$value": "#000000D9", "$type": "color", "description": "Hero header & bottom drawer scrim (#85000000)" },
+      "overlayBlack50": { "$value": "#00000080", "$type": "color", "description": "Year view holiday banner scrim (#50000000)" },
+      "rowTint": { "$value": "#FFFFFF4D", "$type": "color", "description": "Settings row subtle surface (#30ffffff)" },
+      "inputSurface": { "$value": "#FFFFFF40", "$type": "color", "description": "Subtle translucent input panel (#25ffffff)" }
+    },
+    "brand": {
+      "goldPrimary": { "$value": "#F9A114", "$type": "color", "description": "Primary Ethiopian amber/gold (colorYellowOne)" },
+      "goldReal": { "$value": "#FDC927", "$type": "color", "description": "Bright gold secondary highlight (colorGoldReal)" },
+      "goldTransparent": { "$value": "#F9A114E6", "$type": "color", "description": "90% amber highlight (colorGoldTransparent)" },
+      "tealAccent": { "$value": "#10A5AF", "$type": "color", "description": "Converter formatted date & action link teal (colorBlueOne / colorGreenTwo)" },
+      "tealToday": { "$value": "#126A7C", "$type": "color", "description": "Label & today accent teal (colorBlueTwo / colorTodayDefault)" },
+      "greenBadge": { "$value": "#69B634", "$type": "color", "description": "Personal event save/indicator green (colorGreenOne)" }
+    },
+    "text": {
+      "primary": { "$value": "#FFFFFF", "$type": "color", "description": "Primary high-contrast white (colorWhite)" },
+      "secondary": { "$value": "#CCCCCC", "$type": "color", "description": "Current-month active day numerals (colorGray)" },
+      "weekdayHeader": { "$value": "#EEEEEE", "$type": "color", "description": "Weekday header strip (colorLightGray)" },
+      "muted": { "$value": "#AAAAAA", "$type": "color", "description": "Subdued labels & year header (colorDarkGray)" },
+      "dim": { "$value": "#777777", "$type": "color", "description": "Secondary labels & picker titles (colorDarkerGray)" },
+      "overflowDay": { "$value": "#555555", "$type": "color", "description": "Prev/next month spillover days (colorExtemDarkerGray)" },
+      "gold": { "$value": "#F9A114", "$type": "color", "description": "Sundays, holidays, month titles, today banner" }
+    }
+  },
+  "typography": {
+    "fontFamily": {
+      "ethiopic": { "$value": "'Noto Sans Ethiopic', 'Abyssinica SIL', sans-serif", "$type": "fontFamily" },
+      "latin": { "$value": "'Roboto', system-ui, sans-serif", "$type": "fontFamily" }
+    },
+    "scale": {
+      "dayPopupGiant": { "$value": "80sp", "$type": "dimension" },
+      "converterSymbol": { "$value": "35sp", "$type": "dimension" },
+      "ageCounter": { "$value": "30dp", "$type": "dimension" },
+      "dayPopupMonthYear": { "$value": "25sp", "$type": "dimension" },
+      "dayLocalLarge": { "$value": "22sp", "$type": "dimension" },
+      "screenTitle": { "$value": "20sp", "$type": "dimension" },
+      "dayLocalDefault": { "$value": "18sp", "$type": "dimension" },
+      "monthHeader": { "$value": "17sp", "$type": "dimension" },
+      "settingsLabel": { "$value": "15sp", "$type": "dimension" },
+      "yearMonthTitle": { "$value": "14sp", "$type": "dimension" },
+      "converterDateBar": { "$value": "12dp", "$type": "dimension" },
+      "todayBanner": { "$value": "10sp", "$type": "dimension" },
+      "weekdayHeader": { "$value": "10dp", "$type": "dimension" },
+      "dayGregorian": { "$value": "9sp", "$type": "dimension" }
+    }
+  },
+  "sizing": {
+    "dayCell": { "width": "40dp", "height": "40dp" },
+    "heroOverlayHeight": "120dp",
+    "navHeaderHeight": "120dp",
+    "drawerWidthDp": "200dp",
+    "widgetSmall": { "minWidth": "300dp", "minHeight": "40dp" },
+    "widgetMedium": { "minWidth": "200dp", "minHeight": "120dp" },
+    "widgetLarge": { "minWidth": "300dp", "minHeight": "180dp" }
+  },
+  "layoutWeights": {
+    "homeScreen": {
+      "heroBanner": 5,
+      "calendarGrid": 4.2,
+      "bottomHandle": 0.4
+    },
+    "heroOverlay": {
+      "spacerFlipper": 3,
+      "monthYearTitle": 1,
+      "todayButton": 1,
+      "weekdayHeader": 1
+    },
+    "dayCell": {
+      "leftColumn": 5,
+      "rightBadgeColumn": 1,
+      "geezNumeral": 2,
+      "gregorianNumeral": 1
+    }
+  },
+  "assets": {
+    "monthIllustrations": [
+      { "monthIndex": 0, "amharic": "መስከረም", "file": "assets/months/image_1.jpg" },
+      { "monthIndex": 1, "amharic": "ጥቅምት", "file": "assets/months/image_2.jpg" },
+      { "monthIndex": 2, "amharic": "ሕዳር", "file": "assets/months/image_3.jpg", "landmark": "አክሱም (Axum Obelisk)" },
+      { "monthIndex": 3, "amharic": "ታህሳስ", "file": "assets/months/image_4.jpg", "landmark": "የኮንሶ መልክዓ-ምድር (Konso)" },
+      { "monthIndex": 4, "amharic": "ጥር", "file": "assets/months/image_5.jpg", "landmark": "ላሊበላ (Lalibela)" },
+      { "monthIndex": 5, "amharic": "የካቲት", "file": "assets/months/image_6.jpg", "landmark": "የሰሜን ተራሮች (Simien Mountains)" },
+      { "monthIndex": 6, "amharic": "መጋቢት", "file": "assets/months/image_7.jpg" },
+      { "monthIndex": 7, "amharic": "ሚያዝያ", "file": "assets/months/image_8.jpg" },
+      { "monthIndex": 8, "amharic": "ግንቦት", "file": "assets/months/image_9.jpg" },
+      { "monthIndex": 9, "amharic": "ሰኔ", "file": "assets/months/image_10.jpg" },
+      { "monthIndex": 10, "amharic": "ሐምሌ", "file": "assets/months/image_11.jpg" },
+      { "monthIndex": 11, "amharic": "ነሐሴ", "file": "assets/months/image_12.jpg" },
+      { "monthIndex": 12, "amharic": "ጳጉሜ", "file": "assets/months/image_13.jpg" }
+    ]
+  }
+}

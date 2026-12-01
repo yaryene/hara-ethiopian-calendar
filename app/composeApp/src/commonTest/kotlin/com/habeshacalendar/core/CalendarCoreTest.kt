@@ -1,0 +1,203 @@
+package com.habeshacalendar.core
+
+import com.habeshacalendar.model.EtDate
+import com.habeshacalendar.model.GcDate
+import com.habeshacalendar.model.HolidayId
+import com.habeshacalendar.model.TimeMagnitude
+import com.habeshacalendar.model.UserEvent
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class CalendarCoreTest {
+
+    @Test
+    fun tc01_dec1_2026_mapsTo_hidar_22_2019_tuesday() {
+        val gc = GcDate(day = 1, month1 = 12, year = 2026)
+        val et = CalendarCore.gcToEc(gc)
+        assertEquals(EtDate(day = 22, month0 = 2, year = 2019), et)
+        assertEquals(gc, CalendarCore.ecToGc(et))
+        assertEquals(1, CalendarCore.weekdayMon0(et))
+        assertEquals("ማክሰኞ", CalendarCore.ET_WEEKDAYS_LONG[CalendarCore.weekdayMon0(et)])
+        assertEquals("ማክሰኞ፥ ሕዳር 22፥ 2019", CalendarCore.formatEtFull(et))
+        assertEquals("Tuesday, December 1, 2026", CalendarCore.formatGcFull(gc))
+    }
+
+    @Test
+    fun tc02_roundTripAcrossEightConsecutiveEthiopianYears() {
+        var totalDaysChecked = 0
+        var prevJdn = CalendarCore.etToJdn(1, 0, 2015) - 1
+        for (year in 2015..2022) {
+            for (month0 in 0..12) {
+                val maxDay = CalendarCore.etMonthDays(month0, year)
+                for (day in 1..maxDay) {
+                    val et = EtDate(day, month0, year)
+                    val jdn = CalendarCore.etToJdn(day, month0, year)
+                    assertEquals(prevJdn + 1, jdn, "JDN must advance strictly by 1 at $et")
+                    prevJdn = jdn
+                    val gc = CalendarCore.ecToGc(et)
+                    assertEquals(et, CalendarCore.gcToEc(gc), "Round-trip failed for $et <-> $gc")
+                    totalDaysChecked++
+                }
+            }
+        }
+        assertEquals(2922, totalDaysChecked)
+    }
+
+    @Test
+    fun tc03_leapYearsAndPagumeAndFeb29Boundaries() {
+        assertTrue(CalendarCore.isEtLeapYear(2015))
+        assertTrue(CalendarCore.isEtLeapYear(2019))
+        assertFalse(CalendarCore.isEtLeapYear(2018))
+        assertEquals(6, CalendarCore.etMonthDays(12, 2019))
+        assertEquals(5, CalendarCore.etMonthDays(12, 2018))
+
+        // Pagume 6, 2019 -> Sept 11, 2027; Meskerem 1, 2020 -> Sept 12, 2027
+        assertEquals(GcDate(11, 9, 2027), CalendarCore.ecToGc(EtDate(6, 12, 2019)))
+        assertEquals(GcDate(12, 9, 2027), CalendarCore.ecToGc(EtDate(1, 0, 2020)))
+        assertEquals(GcDate(11, 9, 2026), CalendarCore.ecToGc(EtDate(1, 0, 2019)))
+
+        // Gregorian leap day Feb 29, 2024 <-> Yekatit 21, 2016 EC
+        val gcLeap = GcDate(29, 2, 2024)
+        val etLeap = CalendarCore.gcToEc(gcLeap)
+        assertEquals(EtDate(21, 5, 2016), etLeap)
+        assertEquals(gcLeap, CalendarCore.ecToGc(etLeap))
+        assertEquals(29, CalendarCore.gcMonthDays(2, 2024))
+        assertEquals(28, CalendarCore.gcMonthDays(2, 2026))
+    }
+
+    @Test
+    fun tc04_geezDayAndYearFormatting() {
+        assertEquals("፩", CalendarCore.formatGeezDay(1))
+        assertEquals("፲፭", CalendarCore.formatGeezDay(15))
+        assertEquals("፳፪", CalendarCore.formatGeezDay(22))
+        assertEquals("፴", CalendarCore.formatGeezDay(30))
+        assertEquals("፳፻፲፱", CalendarCore.formatGeezYear(2019))
+        assertEquals("፳፻፳", CalendarCore.formatGeezYear(2020))
+        assertEquals("፳፻", CalendarCore.formatGeezYear(2000))
+        assertEquals("፲፱፻፺፱", CalendarCore.formatGeezYear(1999))
+    }
+
+    @Test
+    fun tc05_bahireHasabEasterAndGoodFridayAcrossYears() {
+        // 2016 EC -> Good Friday Miazia 25, Easter Miazia 27 (May 5, 2024)
+        val (siklet16, fasika16) = CalendarCore.computeEasterAndGoodFriday(2016)
+        assertEquals(EtDate(25, 7, 2016), siklet16)
+        assertEquals(EtDate(27, 7, 2016), fasika16)
+
+        // 2017 EC -> Good Friday Miazia 10, Easter Miazia 12 (Apr 20, 2025)
+        val (siklet17, fasika17) = CalendarCore.computeEasterAndGoodFriday(2017)
+        assertEquals(EtDate(10, 7, 2017), siklet17)
+        assertEquals(EtDate(12, 7, 2017), fasika17)
+
+        // 2018 EC -> Good Friday Miazia 2, Easter Miazia 4 (Apr 12, 2026)
+        val (siklet18, fasika18) = CalendarCore.computeEasterAndGoodFriday(2018)
+        assertEquals(EtDate(2, 7, 2018), siklet18)
+        assertEquals(EtDate(4, 7, 2018), fasika18)
+
+        // 2019 EC -> Good Friday Miazia 22, Easter Miazia 24 (May 2, 2027)
+        val (siklet19, fasika19) = CalendarCore.computeEasterAndGoodFriday(2019)
+        assertEquals(EtDate(22, 7, 2019), siklet19)
+        assertEquals(EtDate(24, 7, 2019), fasika19)
+
+        listOf(siklet16, siklet17, siklet18, siklet19).forEach {
+            assertEquals(4, CalendarCore.weekdayMon0(it), "Good Friday must fall on Friday")
+        }
+        listOf(fasika16, fasika17, fasika18, fasika19).forEach {
+            assertEquals(6, CalendarCore.weekdayMon0(it), "Easter must fall on Sunday")
+        }
+    }
+
+    @Test
+    fun tc06_all13HolidaysIn2019AndHijriOverrides() {
+        val holidays2019 = CalendarCore.getHolidaysForYear(2019)
+        assertEquals(13, holidays2019.size)
+        val byId = holidays2019.associateBy { it.id }
+
+        assertEquals(EtDate(1, 0, 2019), byId[HolidayId.NEW_YEAR]?.etDate)
+        assertEquals(EtDate(17, 0, 2019), byId[HolidayId.MESKEL]?.etDate)
+        assertEquals(EtDate(29, 3, 2019), byId[HolidayId.GENNA]?.etDate)
+        assertEquals(EtDate(11, 4, 2019), byId[HolidayId.TIMKET]?.etDate)
+        assertEquals(EtDate(23, 5, 2019), byId[HolidayId.ADWA]?.etDate)
+        assertEquals(EtDate(29, 5, 2019), byId[HolidayId.EID_AL_FITR]?.etDate)
+        assertEquals(EtDate(22, 7, 2019), byId[HolidayId.SIKLET]?.etDate)
+        assertEquals(EtDate(23, 7, 2019), byId[HolidayId.LABOUR_DAY]?.etDate)
+        assertEquals(EtDate(24, 7, 2019), byId[HolidayId.FASIKA]?.etDate)
+        assertEquals(EtDate(27, 7, 2019), byId[HolidayId.ARBEGNOCH]?.etDate)
+        assertEquals(EtDate(9, 8, 2019), byId[HolidayId.EID_AL_ADHA]?.etDate)
+        assertEquals(EtDate(20, 8, 2019), byId[HolidayId.GINBOT_20]?.etDate)
+        assertEquals(EtDate(9, 11, 2019), byId[HolidayId.MAWLID]?.etDate)
+
+        // Historical Hijri overrides & Ginbot 20 cutoff
+        assertEquals(EtDate(9, 0, 2002), CalendarCore.computeLunarHoliday(2002, "F"))
+        assertEquals(EtDate(2, 0, 2009), CalendarCore.computeLunarHoliday(2009, "A"))
+        assertEquals(EtDate(5, 0, 2017), CalendarCore.computeLunarHoliday(2017, "M"))
+        assertFalse(CalendarCore.getHolidaysForYear(1982).any { it.id == HolidayId.GINBOT_20 })
+    }
+
+    @Test
+    fun tc07_gennaLeapPrecededRule() {
+        val genna2019 = CalendarCore.getHolidaysForYear(2019).first { it.id == HolidayId.GENNA }
+        val genna2020 = CalendarCore.getHolidaysForYear(2020).first { it.id == HolidayId.GENNA }
+        assertEquals(EtDate(29, 3, 2019), genna2019.etDate)
+        assertEquals(EtDate(28, 3, 2020), genna2020.etDate)
+    }
+
+    @Test
+    fun tc08_ethiopian12HourClockConversion() {
+        assertEquals(6, CalendarCore.to24Hour(12, TimeMagnitude.MORNING))
+        assertEquals(9, CalendarCore.to24Hour(3, TimeMagnitude.MORNING))
+        assertEquals(12, CalendarCore.to24Hour(12, TimeMagnitude.DAY))
+        assertEquals(14, CalendarCore.to24Hour(8, TimeMagnitude.DAY))
+        assertEquals(18, CalendarCore.to24Hour(12, TimeMagnitude.EVENING))
+        assertEquals(21, CalendarCore.to24Hour(3, TimeMagnitude.EVENING))
+        assertEquals(0, CalendarCore.to24Hour(12, TimeMagnitude.MIDNIGHT))
+        assertEquals(3, CalendarCore.to24Hour(9, TimeMagnitude.MIDNIGHT))
+    }
+
+    @Test
+    fun tc09_monthGrid42CellsAndRecurringVsOneTimeEvents() {
+        val today = EtDate(22, 2, 2019)
+        val recurringEvent = UserEvent(
+            id = 1L, name = "Annual Event", place = "Addis",
+            year = 2018, month0 = 2, day = 25,
+            hour = 3, minute = 0, magnitude = TimeMagnitude.MORNING,
+            notifyMe = true, notifyThisYearOnly = false
+        )
+        val oneTimePastYearEvent = UserEvent(
+            id = 2L, name = "2018 Only", place = "Bole",
+            year = 2018, month0 = 2, day = 26,
+            hour = 4, minute = 30, magnitude = TimeMagnitude.MORNING,
+            notifyMe = false, notifyThisYearOnly = true
+        )
+        val grid = CalendarCore.buildMonthGrid(
+            month0 = 2,
+            etYear = 2019,
+            todayEt = today,
+            userEvents = listOf(recurringEvent, oneTimePastYearEvent)
+        )
+        assertEquals(42, grid.size)
+        val todayCell = grid.first { it.isToday }
+        assertEquals(today, todayCell.etDate)
+        assertEquals(GcDate(1, 12, 2026), todayCell.gcDate)
+        assertTrue(grid.first { it.isCurrentMonth && it.etDate.day == 25 }.hasUserEvent)
+        assertFalse(grid.first { it.isCurrentMonth && it.etDate.day == 26 }.hasUserEvent)
+        assertEquals(6, grid.count { it.isSunday })
+    }
+
+    @Test
+    fun tc10_monthShiftAndDurationDeltaCalculator() {
+        assertEquals(0 to 2020, CalendarCore.shiftEtMonth(12, 2019, 1))
+        assertEquals(12 to 2018, CalendarCore.shiftEtMonth(0, 2019, -1))
+        assertEquals(2 to 2019, CalendarCore.shiftEtMonth(2, 2019, 0))
+
+        val a = GcDate(1, 12, 2026)
+        assertEquals(Triple(0, 0, 0), CalendarCore.computeDateDelta(a, a))
+        val b = GcDate(15, 1, 2029)
+        val forward = CalendarCore.computeDateDelta(a, b)
+        val reverse = CalendarCore.computeDateDelta(b, a)
+        assertEquals(forward, reverse)
+        assertEquals(Triple(2, 1, 14), forward)
+    }
+}
