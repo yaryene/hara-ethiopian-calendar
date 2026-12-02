@@ -52,6 +52,7 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -67,7 +68,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haracalendar.core.CalendarCore
+import com.haracalendar.core.EventRecurrence
 import com.haracalendar.core.NaturalLanguageEventParser
+import com.haracalendar.core.ParseIssue
 import com.haracalendar.core.ParsedNaturalEvent
 import com.haracalendar.core.SmartReminderEngine
 import com.haracalendar.localization.HaraStrings
@@ -76,6 +79,7 @@ import com.haracalendar.model.AppSettings
 import com.haracalendar.model.CalendarSystem
 import com.haracalendar.model.EtDate
 import com.haracalendar.model.EventImportance
+import com.haracalendar.model.EventRepeat
 import com.haracalendar.model.TimeMagnitude
 import com.haracalendar.model.UserEvent
 import com.haracalendar.platform.isPastEthiopianDateTime
@@ -102,7 +106,8 @@ fun UserEventsScreen(
     onSaveEvent: (UserEvent) -> Unit,
     onUpdateEvent: (UserEvent) -> Unit,
     onDeleteEvent: (Long) -> Unit,
-    onShowMessage: (String) -> Unit
+    onShowMessage: (String) -> Unit,
+    onUnsavedInputChange: (Boolean) -> Unit = {}
 ) {
     val tokens = HaraTheme.tokens
     val strings = HaraStrings.current
@@ -119,12 +124,17 @@ fun UserEventsScreen(
     var magnitude by remember { mutableStateOf(TimeMagnitude.MORNING) }
     var notifyMe by remember { mutableStateOf(true) }
     var thisYearOnly by remember { mutableStateOf(false) }
+    var repeat by remember { mutableStateOf(EventRepeat.NONE) }
     var importance by remember { mutableStateOf(EventImportance.NORMAL) }
     var reminderOffsets by remember { mutableStateOf(EventImportance.NORMAL.defaultOffsetsMinutes) }
 
     var searchQuery by remember { mutableStateOf("") }
     var smartInput by remember { mutableStateOf("") }
     var eventPendingDelete by remember { mutableStateOf<UserEvent?>(null) }
+
+    val hasUnsavedInput = editingId != null || name.isNotBlank() || place.isNotBlank() || smartInput.isNotBlank()
+    LaunchedEffect(hasUnsavedInput) { onUnsavedInputChange(hasUnsavedInput) }
+    DisposableEffect(Unit) { onDispose { onUnsavedInputChange(false) } }
 
     val parsedSmartEvent = remember(smartInput, todayEt, settings.calendarSystem) {
         NaturalLanguageEventParser.parse(
@@ -152,16 +162,14 @@ fun UserEventsScreen(
         magnitude = TimeMagnitude.MORNING
         notifyMe = true
         thisYearOnly = false
+        repeat = EventRepeat.NONE
         importance = EventImportance.NORMAL
         reminderOffsets = EventImportance.NORMAL.defaultOffsetsMinutes
     }
 
     val gcDate = remember(etDate) { CalendarCore.ecToGc(etDate) }
     val dayEvents = remember(allEvents, etDate) {
-        allEvents.filter {
-            it.month0 == etDate.month0 && it.day == etDate.day &&
-                (!it.notifyThisYearOnly || it.year == etDate.year)
-        }
+        allEvents.filter { EventRecurrence.occursOn(it, etDate) }
     }
     val filteredEvents = remember(allEvents, searchQuery) {
         val q = searchQuery.trim().lowercase()
@@ -243,20 +251,22 @@ fun UserEventsScreen(
                             val rec = SmartReminderEngine.recommend(parsed.title, parsed.place)
                             name = parsed.title
                             place = parsed.place
-                            etDate = parsed.etDate
+                            if (parsed.issue == null) etDate = parsed.etDate
                             hour12 = parsed.hour12
                             minute = parsed.minute
                             magnitude = parsed.magnitude
                             notifyMe = parsed.notifyMe
-                            thisYearOnly = true
+                            thisYearOnly = !parsed.repeatsYearly
+                            repeat = parsed.repeat
                             importance = rec.importance
                             reminderOffsets = rec.recommendedOffsetsMinutes
                             smartInput = ""
+                            if (parsed.issue != null) onShowMessage(strings.smartPickDateHint)
                         },
                         onQuickSave = { parsed ->
                             val candidate = parsed.toUserEvent()
                             val h24 = CalendarCore.to24Hour(candidate.hour, candidate.magnitude)
-                            if (candidate.notifyMe && isPastEthiopianDateTime(
+                            if (candidate.notifyMe && candidate.repeat == EventRepeat.NONE && isPastEthiopianDateTime(
                                     day = candidate.day,
                                     month0 = candidate.month0,
                                     etYear = candidate.year,
@@ -534,7 +544,8 @@ fun UserEventsScreen(
                             )
                             Text(strings.notifyMeLabel, color = tokens.textPrimary, fontSize = 13.sp)
                         }
-                        Row(
+                        // Daily/weekly events have no yearly option
+                        if (repeat == EventRepeat.NONE) Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.clickable { thisYearOnly = !thisYearOnly }
                         ) {
@@ -547,6 +558,24 @@ fun UserEventsScreen(
                                 )
                             )
                             Text(strings.thisYearOnlyLabel, color = tokens.textPrimary, fontSize = 12.sp)
+                        }
+                    }
+
+                    Spacer(Modifier.height(HaraSpacing.sm))
+                    Text(
+                        text = strings.repeatLabel,
+                        color = tokens.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        EventRepeat.entries.forEach { option ->
+                            HaraFilterPill(
+                                label = if (settings.language == AppLanguage.AMHARIC) option.amharicLabel else option.englishLabel,
+                                selected = repeat == option,
+                                onClick = { repeat = option }
+                            )
                         }
                     }
 
@@ -600,7 +629,7 @@ fun UserEventsScreen(
                                     return@Button
                                 }
                                 val checkHour24 = CalendarCore.to24Hour(hour12, magnitude)
-                                if (notifyMe && isPastEthiopianDateTime(etDate.day, etDate.month0, etDate.year, checkHour24, minute)) {
+                                if (notifyMe && repeat == EventRepeat.NONE && isPastEthiopianDateTime(etDate.day, etDate.month0, etDate.year, checkHour24, minute)) {
                                     onShowMessage(strings.msgPastDate)
                                     return@Button
                                 }
@@ -618,7 +647,8 @@ fun UserEventsScreen(
                                     notifyThisYearOnly = thisYearOnly,
                                     notified = false,
                                     importance = importance,
-                                    reminderOffsetsMinutes = reminderOffsets
+                                    reminderOffsetsMinutes = reminderOffsets,
+                                    repeat = repeat
                                 )
                                 if (editingId == null) {
                                     onSaveEvent(item)
@@ -669,6 +699,7 @@ fun UserEventsScreen(
                                 magnitude = ev.magnitude
                                 notifyMe = ev.notifyMe
                                 thisYearOnly = ev.notifyThisYearOnly
+                                repeat = ev.repeat
                                 importance = ev.importance
                                 reminderOffsets = ev.reminderOffsetsMinutes
                             },
@@ -741,6 +772,7 @@ fun UserEventsScreen(
                                     magnitude = ev.magnitude
                                     notifyMe = ev.notifyMe
                                     thisYearOnly = ev.notifyThisYearOnly
+                                repeat = ev.repeat
                                     importance = ev.importance
                                     reminderOffsets = ev.reminderOffsetsMinutes
                                     selectedTab = 0
@@ -903,7 +935,12 @@ private fun EventRowCard(
                 Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     HaraStatusPill(
-                        text = if (event.notifyThisYearOnly) strings.oneTimeBadge else strings.recurringBadge,
+                        text = when {
+                            event.repeat != EventRepeat.NONE ->
+                                if (language == AppLanguage.AMHARIC) event.repeat.amharicLabel else event.repeat.englishLabel
+                            event.notifyThisYearOnly -> strings.oneTimeBadge
+                            else -> strings.recurringBadge
+                        },
                         containerColor = tokens.lakeTanaContainer,
                         contentColor = tokens.lakeTana
                     )
@@ -1040,12 +1077,29 @@ private fun SmartNaturalEventCard(
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
-                Text(
-                    text = "$etStr • $gcStr",
-                    color = tokens.lakeTana,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
+                if (parsed.issue == null) {
+                    Text(
+                        text = "$etStr • $gcStr",
+                        color = tokens.lakeTana,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                val notice = when (parsed.issue) {
+                    ParseIssue.INVALID_DATE -> strings.smartIssueInvalidDate
+                    ParseIssue.PAST_DATE -> strings.smartIssuePastDate
+                    ParseIssue.UNCLEAR_DATE -> strings.smartIssueUnclearDate
+                    ParseIssue.UNSUPPORTED_REPEAT -> strings.smartIssueUnsupportedRepeat
+                    null -> if (parsed.hasExplicitDate) null else strings.smartNoDateNotice
+                }
+                if (notice != null) {
+                    Text(
+                        text = "⚠ $notice",
+                        color = if (parsed.issue != null) tokens.error else tokens.warmGoldText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1055,6 +1109,17 @@ private fun SmartNaturalEventCard(
                         containerColor = tokens.warmGoldContainer,
                         contentColor = tokens.warmGoldText
                     )
+                    if (parsed.repeat != EventRepeat.NONE || parsed.repeatsYearly) {
+                        HaraStatusPill(
+                            text = "🔁 " + when {
+                                parsed.repeat == EventRepeat.NONE -> strings.recurringBadge
+                                settings.language == AppLanguage.AMHARIC -> parsed.repeat.amharicLabel
+                                else -> parsed.repeat.englishLabel
+                            },
+                            containerColor = tokens.lakeTanaContainer,
+                            contentColor = tokens.lakeTana
+                        )
+                    }
                     if (parsed.place.isNotBlank()) {
                         HaraStatusPill(
                             text = parsed.place,
@@ -1094,6 +1159,7 @@ private fun SmartNaturalEventCard(
                     }
                     Button(
                         onClick = { onQuickSave(parsed) },
+                        enabled = parsed.issue == null,
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = tokens.warmGold,

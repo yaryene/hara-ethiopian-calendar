@@ -12,11 +12,13 @@ import com.haracalendar.MainActivity
 import com.haracalendar.app.R
 import com.haracalendar.core.AgendaItem
 import com.haracalendar.core.CalendarCore
+import com.haracalendar.core.EventRecurrence
 import com.haracalendar.core.ProductivityCore
 import com.haracalendar.model.AppLanguage
 import com.haracalendar.model.AppSettings
 import com.haracalendar.model.AppThemeMode
 import com.haracalendar.model.CalendarSystem
+import com.haracalendar.model.EtDate
 import com.haracalendar.model.UserEvent
 import com.haracalendar.platform.AndroidEventRepository
 import com.haracalendar.platform.AndroidProductivityRepository
@@ -93,6 +95,7 @@ private fun recoverPendingAlarms(context: Context) {
 
 class WidgetSmallProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        WidgetRefresher.scheduleNextMidnight(context)
         recoverPendingAlarms(context)
         val settings = AndroidSettingsRepository(context).loadSettings()
         val palette = resolveWidgetPalette(context, settings)
@@ -140,6 +143,7 @@ class WidgetSmallProvider : AppWidgetProvider() {
 
 class WidgetMediumProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        WidgetRefresher.scheduleNextMidnight(context)
         recoverPendingAlarms(context)
         val settings = AndroidSettingsRepository(context).loadSettings()
         val palette = resolveWidgetPalette(context, settings)
@@ -176,6 +180,7 @@ class WidgetMediumProvider : AppWidgetProvider() {
 
 class WidgetLargeProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        WidgetRefresher.scheduleNextMidnight(context)
         recoverPendingAlarms(context)
         val settings = AndroidSettingsRepository(context).loadSettings()
         val palette = resolveWidgetPalette(context, settings)
@@ -217,10 +222,12 @@ class WidgetLargeService : RemoteViewsService() {
 private class WidgetLargeListFactory(private val context: Context) : RemoteViewsService.RemoteViewsFactory {
     private var events: List<UserEvent> = emptyList()
     private var palette: WidgetPalette? = null
+    private var todayEt: EtDate = CalendarCore.gcToEc(currentLocalGcDate())
 
     override fun onCreate() {}
 
     override fun onDataSetChanged() {
+        todayEt = CalendarCore.gcToEc(currentLocalGcDate())
         events = AndroidEventRepository(context).getAllEvents()
         val settings = AndroidSettingsRepository(context).loadSettings()
         palette = resolveWidgetPalette(context, settings)
@@ -233,13 +240,14 @@ private class WidgetLargeListFactory(private val context: Context) : RemoteViews
     override fun getViewAt(position: Int): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_large_event_item)
         val ev = events.getOrNull(position) ?: return rv
+        val date = EventRecurrence.displayDate(ev, todayEt)
         val p = palette
         val minStr = ev.minute.toString().padStart(2, '0')
         val placeStr = if (ev.place.isNotBlank()) " • ${ev.place}" else ""
         rv.setTextViewText(R.id.widget_event_title, ev.name)
         rv.setTextViewText(
             R.id.widget_event_subtitle,
-            "${CalendarCore.ET_MONTHS_AMHARIC[ev.month0]} ${ev.day}, ${ev.year} • ${ev.hour}:$minStr ${ev.magnitude.amharicLabel}$placeStr"
+            "${CalendarCore.ET_MONTHS_AMHARIC[date.month0]} ${date.day}, ${date.year} • ${ev.hour}:$minStr ${ev.magnitude.amharicLabel}$placeStr"
         )
         if (p != null) {
             rv.setTextColor(R.id.widget_event_title, p.primaryText)
@@ -259,6 +267,7 @@ private class WidgetLargeListFactory(private val context: Context) : RemoteViews
  */
 class WidgetMonthlyCalendarProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        WidgetRefresher.scheduleNextMidnight(context)
         recoverPendingAlarms(context)
         val settings = AndroidSettingsRepository(context).loadSettings()
         val palette = resolveWidgetPalette(context, settings)
@@ -386,6 +395,7 @@ class WidgetMonthlyCalendarProvider : AppWidgetProvider() {
  */
 class WidgetAgendaProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        WidgetRefresher.scheduleNextMidnight(context)
         recoverPendingAlarms(context)
         val settings = AndroidSettingsRepository(context).loadSettings()
         val palette = resolveWidgetPalette(context, settings)
@@ -503,6 +513,7 @@ private class WidgetAgendaFactory(private val context: Context) : RemoteViewsSer
  */
 class WidgetCountdownProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        WidgetRefresher.scheduleNextMidnight(context)
         recoverPendingAlarms(context)
         val settings = AndroidSettingsRepository(context).loadSettings()
         val palette = resolveWidgetPalette(context, settings)

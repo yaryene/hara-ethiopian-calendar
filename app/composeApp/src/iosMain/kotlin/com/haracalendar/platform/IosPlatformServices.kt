@@ -1,9 +1,13 @@
 package com.haracalendar.platform
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import com.haracalendar.core.AnniversaryCore
 import com.haracalendar.core.BirthdayCore
 import com.haracalendar.core.CalendarCore
+import com.haracalendar.core.EventRecurrence
 import com.haracalendar.core.SmartReminderEngine
 import com.haracalendar.model.AnniversaryCategory
 import com.haracalendar.model.AnniversaryEntry
@@ -17,6 +21,7 @@ import com.haracalendar.model.CalendarSystem
 import com.haracalendar.model.DateNote
 import com.haracalendar.model.EtDate
 import com.haracalendar.model.EventImportance
+import com.haracalendar.model.EventRepeat
 import com.haracalendar.model.GcDate
 import com.haracalendar.model.Habit
 import com.haracalendar.model.HabitCategory
@@ -34,10 +39,13 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import platform.Foundation.NSCalendar
 import platform.Foundation.NSDateComponents
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSURL
 import platform.Foundation.NSUserDefaults
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.UserNotifications.UNAuthorizationOptionAlert
 import platform.UserNotifications.UNAuthorizationOptionSound
 import platform.UserNotifications.UNCalendarNotificationTrigger
@@ -64,6 +72,22 @@ actual fun isPastEthiopianDateTime(day: Int, month0: Int, etYear: Int, hour24: I
         if (targetTuple[i] != nowTuple[i]) return targetTuple[i] < nowTuple[i]
     }
     return false
+}
+
+@Composable
+actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {}
+
+@Composable
+actual fun OnAppResumed(action: () -> Unit) {
+    val current by rememberUpdatedState(action)
+    DisposableEffect(Unit) {
+        val observer = NSNotificationCenter.defaultCenter.addObserverForName(
+            name = UIApplicationDidBecomeActiveNotification,
+            `object` = null,
+            queue = NSOperationQueue.mainQueue
+        ) { _ -> current() }
+        onDispose { NSNotificationCenter.defaultCenter.removeObserver(observer) }
+    }
 }
 
 @Composable
@@ -99,16 +123,19 @@ class IosEventRepository : EventRepository {
                     ?.split(",")
                     ?.mapNotNull { it.trim().toIntOrNull() }
                     ?.ifEmpty { listOf(0) }
-                    ?: listOf(0)
+                    ?: listOf(0),
+                repeat = EventRepeat.fromCode(parts.getOrNull(14)?.toIntOrNull() ?: 0)
             )
         }
     }
 
     override fun getEventsForMonth(month0: Int, etYear: Int): List<UserEvent> =
-        getAllEvents().filter { it.month0 == month0 && (!it.notifyThisYearOnly || it.year == etYear) }
+        getAllEvents().filter { ev ->
+            (1..CalendarCore.etMonthDays(month0, etYear)).any { EventRecurrence.occursOn(ev, EtDate(it, month0, etYear)) }
+        }
 
     override fun getEventsForDay(day: Int, month0: Int, etYear: Int): List<UserEvent> =
-        getEventsForMonth(month0, etYear).filter { it.day == day }
+        getAllEvents().filter { EventRecurrence.occursOn(it, EtDate(day, month0, etYear)) }
 
     override fun insertEvent(event: UserEvent): Long {
         val nextId = defaults.integerForKey(nextIdKey).toLong().coerceAtLeast(0L) + 1L
@@ -144,7 +171,8 @@ class IosEventRepository : EventRepository {
                 if (ev.notifyThisYearOnly) "1" else "0",
                 if (ev.notified) "1" else "0",
                 ev.importance.code.toString(),
-                ev.reminderOffsetsMinutes.distinct().ifEmpty { listOf(0) }.joinToString(",")
+                ev.reminderOffsetsMinutes.distinct().ifEmpty { listOf(0) }.joinToString(","),
+                ev.repeat.code.toString()
             ).joinToString("\t")
         }
         defaults.setObject(serialized, forKey = key)
@@ -227,9 +255,18 @@ class IosReminderScheduler : ReminderScheduler {
                 val remMin = ((totalMin % 1440) + 1440) % 1440
                 val triggerGc = CalendarCore.jdnToGc(baseJdn + dayShift)
                 val comps = NSDateComponents().apply {
-                    year = triggerGc.year.toLong()
-                    month = triggerGc.month1.toLong()
-                    day = triggerGc.day.toLong()
+                    // Repeating triggers match only on the components that are set
+                    when (event.repeat) {
+                        EventRepeat.NONE -> {
+                            year = triggerGc.year.toLong()
+                            month = triggerGc.month1.toLong()
+                            day = triggerGc.day.toLong()
+                        }
+                        // iOS weekdays run 1 = Sunday .. 7 = Saturday
+                        EventRepeat.WEEKLY ->
+                            weekday = ((CalendarCore.weekdayMon0FromJdn(baseJdn + dayShift) + 1) % 7 + 1).toLong()
+                        EventRepeat.DAILY -> Unit
+                    }
                     hour = (remMin / 60).toLong()
                     minute = (remMin % 60).toLong()
                     calendar = NSCalendar.currentCalendar
@@ -247,7 +284,7 @@ class IosReminderScheduler : ReminderScheduler {
                 }
                 val trigger = UNCalendarNotificationTrigger.triggerWithDateMatchingComponents(
                     comps,
-                    repeats = !event.notifyThisYearOnly
+                    repeats = event.repeat != EventRepeat.NONE || !event.notifyThisYearOnly
                 )
                 val req = UNNotificationRequest.requestWithIdentifier(
                     identifier = "hara_event_${event.id}_$offsetMin",

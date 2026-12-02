@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haracalendar.core.CalendarCore
+import com.haracalendar.core.EventRecurrence
 import com.haracalendar.localization.AppStrings
 import com.haracalendar.localization.HaraStrings
 import com.haracalendar.model.AppLanguage
@@ -164,10 +165,7 @@ fun ConverterScreen(
         CalendarCore.inspectDate(etDate, todayGc)
     }
     val eventsOnDate = remember(allEvents, etDate) {
-        allEvents.filter {
-            it.month0 == etDate.month0 && it.day == etDate.day &&
-                (!it.notifyThisYearOnly || it.year == etDate.year)
-        }
+        allEvents.filter { EventRecurrence.occursOn(it, etDate) }
     }
     val (diffYears, diffMonths, diffDays) = remember(gcDate, todayGc) {
         CalendarCore.computeDateDelta(gcDate, todayGc)

@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.haracalendar.MainActivity
+import com.haracalendar.model.EventRepeat
 import com.haracalendar.platform.AndroidEventRepository
 import com.haracalendar.platform.AndroidProductivityRepository
 import com.haracalendar.platform.AndroidReminderScheduler
@@ -21,7 +22,13 @@ class AlarmReceiver : BroadcastReceiver() {
         val message = intent.getStringExtra(EXTRA_MESSAGE) ?: ""
 
         if (eventId > 0L) {
-            AndroidEventRepository(context).markNotified(eventId)
+            val repository = AndroidEventRepository(context)
+            val event = repository.getAllEvents().firstOrNull { it.id == eventId }
+            if (event != null && event.repeat != EventRepeat.NONE) {
+                AndroidReminderScheduler(context).scheduleEvent(event)
+            } else {
+                repository.markNotified(eventId)
+            }
         }
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

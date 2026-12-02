@@ -3,9 +3,26 @@ package com.haracalendar.core
 import com.haracalendar.model.CalendarSystem
 import com.haracalendar.model.DateParseResult
 import com.haracalendar.model.EtDate
+import com.haracalendar.model.EventRepeat
 import com.haracalendar.model.GcDate
 import com.haracalendar.model.TimeMagnitude
 import com.haracalendar.model.UserEvent
+import kotlin.math.abs
+
+/** Why the parsed date or repetition must not be saved without the user correcting it. */
+enum class ParseIssue {
+    /** A date was written but does not exist, e.g. "February 30". */
+    INVALID_DATE,
+
+    /** The sentence points at a day before today. */
+    PAST_DATE,
+
+    /** A relative expression was recognised but cannot be turned into a day. */
+    UNCLEAR_DATE,
+
+    /** A repetition was requested that events cannot represent, e.g. monthly. */
+    UNSUPPORTED_REPEAT
+}
 
 data class ParsedNaturalEvent(
     val title: String,
@@ -18,7 +35,10 @@ data class ParsedNaturalEvent(
     val hour24: Int,
     val notifyMe: Boolean,
     val hasExplicitDate: Boolean,
-    val hasExplicitTime: Boolean
+    val hasExplicitTime: Boolean,
+    val repeat: EventRepeat = EventRepeat.NONE,
+    val repeatsYearly: Boolean = false,
+    val issue: ParseIssue? = null
 ) {
     fun toUserEvent(): UserEvent {
         val rec = SmartReminderEngine.recommend(title, place)
@@ -32,9 +52,10 @@ data class ParsedNaturalEvent(
             minute = minute,
             magnitude = magnitude,
             notifyMe = notifyMe,
-            notifyThisYearOnly = true,
+            notifyThisYearOnly = !repeatsYearly,
             importance = rec.importance,
-            reminderOffsetsMinutes = rec.recommendedOffsetsMinutes
+            reminderOffsetsMinutes = rec.recommendedOffsetsMinutes,
+            repeat = repeat
         )
     }
 }
@@ -114,6 +135,10 @@ object NaturalLanguageEventParser {
             working = working.removeRange(prefixMatch.range).trim()
         }
 
+        // 0. Extract repetition first, so "every Monday" is not mistaken for a single Monday
+        val repetition = extractRepetition(working, todayJdn, todayWd)
+        if (repetition != null) working = repetition.remainingText
+
         // 1. Extract Time
         var hour24 = 9 // Sensible default 9:00 AM (3:00 Morning EC) if omitted
         var minute = 0
@@ -128,13 +153,23 @@ object NaturalLanguageEventParser {
         }
 
         // 2. Extract Date
-        var resolvedJdn = todayJdn
-        var hasExplicitDate = false
+        var resolvedJdn = repetition?.firstJdn ?: todayJdn
+        var hasExplicitDate = repetition?.firstJdn != null
+        var issue = repetition?.issue
 
         val dateExtraction = extractDate(working, todayEt, todayGc, todayJdn, todayWd, activeSystem)
         if (dateExtraction != null) {
-            resolvedJdn = dateExtraction.targetJdn
-            hasExplicitDate = true
+            val target = dateExtraction.targetJdn
+            if (target != null) {
+                val weekday = repetition?.weekday
+                // "every Monday starting Dec 10" begins on the first Monday on or after that day
+                resolvedJdn = if (weekday != null) firstWeekdayOnOrAfter(target, weekday) else target
+                hasExplicitDate = true
+            }
+            if (issue == null) {
+                issue = dateExtraction.issue
+                    ?: ParseIssue.PAST_DATE.takeIf { target != null && target < todayJdn }
+            }
             working = dateExtraction.remainingText
         }
 
@@ -154,8 +189,8 @@ object NaturalLanguageEventParser {
 
         // 4. Clean up remaining title (strip dangling prepositions & punctuation)
         var title = working
-            .replace(Regex("""^(?:to|on|for|at|by|about|and)\b\s*""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\s*\b(?:on|at|for|by|this|next|to)\s*$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^(?:to|on|for|at|by|about|and|starting|from)\b\s*""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s*\b(?:on|at|for|by|this|next|to|starting|from)\s*$""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""\s+"""), " ")
             .trim(' ', '.', ',', '-', ':', ';')
 
@@ -183,12 +218,133 @@ object NaturalLanguageEventParser {
             hour24 = hour24,
             notifyMe = notifyMe,
             hasExplicitDate = hasExplicitDate,
-            hasExplicitTime = hasExplicitTime
+            hasExplicitTime = hasExplicitTime,
+            repeat = repetition?.repeat ?: EventRepeat.NONE,
+            repeatsYearly = repetition?.yearly ?: false,
+            issue = issue
         )
     }
 
     private data class TimeResult(val hour24: Int, val minute: Int, val remainingText: String)
-    private data class DateResult(val targetJdn: Int, val remainingText: String)
+    /** [targetJdn] is null when a date was written but could not be resolved; [issue] then says why. */
+    private data class DateResult(
+        val targetJdn: Int?,
+        val remainingText: String,
+        val issue: ParseIssue? = null
+    )
+
+    private data class RepetitionResult(
+        val remainingText: String,
+        val repeat: EventRepeat = EventRepeat.NONE,
+        val yearly: Boolean = false,
+        val weekday: Int? = null,
+        val firstJdn: Int? = null,
+        val issue: ParseIssue? = null
+    )
+
+    private const val END = """(?=$|\s|,|\.)"""
+
+    private val NUMBER_WORDS: Map<String, Int> = mapOf(
+        "a" to 1, "an" to 1, "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5, "six" to 6,
+        "seven" to 7, "eight" to 8, "nine" to 9, "ten" to 10, "eleven" to 11, "twelve" to 12
+    )
+    private val NUMBER_PATTERN = """\d{1,3}|""" + NUMBER_WORDS.keys.sortedByDescending { it.length }.joinToString("|")
+    private val WEEKDAY_PATTERN =
+        WEEKDAY_ALIASES.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
+
+    private val UNSUPPORTED_REPEAT_REGEX = Regex(
+        """(?:^|\s)(?:(?:every|each)\s+(?:months?|weekdays?|weekends?|other\s+\S+|second\s+\S+|(?:\d+|two|three|four|five|six)\s+\S+|hours?|minutes?|""" +
+            """(?:$WEEKDAY_PATTERN)\s*(?:,|and|&)\s*(?:$WEEKDAY_PATTERN))|(?:monthly|biweekly|fortnightly)(?=$|,|\.|\s+(?:on|at|from|starting)\s)|በየወሩ)$END""",
+        RegexOption.IGNORE_CASE
+    )
+    private val EVERY_WEEKDAY_REGEX = Regex(
+        """(?:^|\s)(?:on\s+)?(?:(?:every|each)\s+(?:week\s+on\s+)?($WEEKDAY_PATTERN)s?|(?:በየሳምንቱ|ዘወትር|ሁልጊዜ|በየ)\s*($WEEKDAY_PATTERN)(?:ው|ዉ)?)$END""",
+        RegexOption.IGNORE_CASE
+    )
+    private val PERIODIC_REGEX = Regex(
+        """(?:^|\s)(?:(?:every|each)\s+(day|morning|afternoon|evening|night|week|year)$END|""" +
+            """(daily|weekly|yearly|annually)(?=$|,|\.|\s+(?:on|at|from|starting)\s)|(በየቀኑ|በየዕለቱ|በየሳምንቱ|በየዓመቱ)$END)""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private fun firstWeekdayOnOrAfter(jdn: Int, weekdayMon0: Int): Int =
+        jdn + (weekdayMon0 - CalendarCore.weekdayMon0FromJdn(jdn) + 7) % 7
+
+    private fun extractRepetition(input: String, todayJdn: Int, todayWd: Int): RepetitionResult? {
+        UNSUPPORTED_REPEAT_REGEX.find(input)?.let { m ->
+            return RepetitionResult(removeAndCollapse(input, m.range), issue = ParseIssue.UNSUPPORTED_REPEAT)
+        }
+        EVERY_WEEKDAY_REGEX.find(input)?.let { m ->
+            val weekday = WEEKDAY_ALIASES[(m.groupValues[1] + m.groupValues[2]).lowercase()] ?: return@let
+            return RepetitionResult(
+                remainingText = removeAndCollapse(input, m.range),
+                repeat = EventRepeat.WEEKLY,
+                weekday = weekday,
+                firstJdn = todayJdn + (weekday - todayWd + 7) % 7
+            )
+        }
+        PERIODIC_REGEX.find(input)?.let { m ->
+            val word = m.groupValues.drop(1).first { it.isNotEmpty() }.lowercase()
+            // Keep the part of the day so the time step can still read it
+            val keep = when (word) {
+                "morning", "afternoon", "evening" -> " $word "
+                "night" -> " tonight "
+                else -> " "
+            }
+            val rest = input.replaceRange(m.range, keep).replace(Regex("""\s+"""), " ").trim()
+            return when (word) {
+                "year", "yearly", "annually", "በየዓመቱ" -> RepetitionResult(rest, yearly = true)
+                "week", "weekly", "በየሳምንቱ" -> RepetitionResult(rest, repeat = EventRepeat.WEEKLY)
+                else -> RepetitionResult(rest, repeat = EventRepeat.DAILY, firstJdn = todayJdn)
+            }
+        }
+        return null
+    }
+
+    private fun addGcMonths(from: GcDate, months: Int): Int {
+        val (month1, year) = CalendarCore.shiftGcMonth(from.month1, from.year, months)
+        val day = from.day.coerceAtMost(CalendarCore.gcMonthDays(month1, year))
+        return CalendarCore.gcToJdn(day, month1, year)
+    }
+
+    /** "in three days", "two weeks from today", "a month from now", "next week", "two days ago". */
+    private fun extractRelativeDate(input: String, todayGc: GcDate, todayJdn: Int): DateResult? {
+        val offsetRegex = Regex(
+            """(?:^|\s)(?:(?:in|after)\s+($NUMBER_PATTERN)\s+(minute|hour|day|week|month|year)s?(?:'?\s+time)?|""" +
+                """($NUMBER_PATTERN)\s+(minute|hour|day|week|month|year)s?\s+(from\s+(?:today|now)|later|ago))$END""",
+            RegexOption.IGNORE_CASE
+        )
+        offsetRegex.find(input)?.let { m ->
+            val amountText = (m.groupValues[1] + m.groupValues[3]).lowercase()
+            val amount = amountText.toIntOrNull() ?: NUMBER_WORDS[amountText] ?: return@let
+            val rest = removeAndCollapse(input, m.range)
+            if (m.groupValues[5].equals("ago", ignoreCase = true)) {
+                return DateResult(null, rest, ParseIssue.PAST_DATE)
+            }
+            return when ((m.groupValues[2] + m.groupValues[4]).lowercase()) {
+                "day" -> DateResult(todayJdn + amount, rest)
+                "week" -> DateResult(todayJdn + amount * 7, rest)
+                "month" -> DateResult(addGcMonths(todayGc, amount), rest)
+                "year" -> DateResult(addGcMonths(todayGc, amount * 12), rest)
+                else -> DateResult(null, rest, ParseIssue.UNCLEAR_DATE) // minutes/hours need the current clock
+            }
+        }
+        Regex("""(?:^|\s)next\s+(week|month)$END""", RegexOption.IGNORE_CASE).find(input)?.let { m ->
+            val jdn = if (m.groupValues[1].equals("week", ignoreCase = true)) todayJdn + 7 else addGcMonths(todayGc, 1)
+            return DateResult(jdn, removeAndCollapse(input, m.range))
+        }
+        Regex("""(?:^|\s)(?:yesterday|ትናንት|ትላንት|last\s+(?:week|month|$WEEKDAY_PATTERN))$END""", RegexOption.IGNORE_CASE)
+            .find(input)?.let { m ->
+                return DateResult(null, removeAndCollapse(input, m.range), ParseIssue.PAST_DATE)
+            }
+        return null
+    }
+
+    /** Next date on or after today with this month and day, skipping years where it does not exist. */
+    private fun nextMonthDay(startYear: Int, todayJdn: Int, day: Int, daysIn: (Int) -> Int, toJdn: (Int) -> Int): Int? =
+        (startYear..startYear + 8).firstNotNullOfOrNull { year ->
+            if (day in 1..daysIn(year)) toJdn(year).takeIf { it >= todayJdn } else null
+        }
 
     private fun extractTime(input: String): TimeResult? {
         // Amharic period + hour, e.g. "ጠዋት 3 ሰዓት" / "ምሽት 1:30"
@@ -290,26 +446,26 @@ object NaturalLanguageEventParser {
         todayWd: Int,
         activeSystem: CalendarSystem
     ): DateResult? {
-        // 1. Explicit dd/mm/yyyy or dd-mm-yyyy
-        val numericDateRegex = Regex("""(?:^|\s)(?:on\s+)?(\d{1,2}[/-]\d{1,2}[/-]\d{4})(?=$|\s|,|\.)""", RegexOption.IGNORE_CASE)
+        // 1. Explicit dd/mm/yyyy, dd-mm-yyyy or yyyy-mm-dd
+        val numericDateRegex = Regex(
+            """(?:^|\s)(?:on\s+)?(?:(\d{1,2})[/-](\d{1,2})[/-](\d{4})|(\d{4})-(\d{1,2})-(\d{1,2}))$END""",
+            RegexOption.IGNORE_CASE
+        )
         numericDateRegex.find(input)?.let { m ->
-            val dateToken = m.groupValues[1].replace('-', '/')
-            val inferredSystem = inferCalendarSystemFromYear(dateToken, activeSystem)
-            val parsed = CalendarCore.parseDdMmYyyy(dateToken, inferredSystem)
-            if (parsed is DateParseResult.Success) {
-                val jdn = CalendarCore.etToJdn(parsed.etDate.day, parsed.etDate.month0, parsed.etDate.year)
-                return DateResult(jdn, removeAndCollapse(input, m.range))
+            val g = m.groupValues
+            val dateToken = if (g[1].isNotEmpty()) "${g[1]}/${g[2]}/${g[3]}" else "${g[6]}/${g[5]}/${g[4]}"
+            val system = inferCalendarSystem(dateToken, todayEt, todayGc, activeSystem)
+            val parsed = CalendarCore.parseDdMmYyyy(dateToken, system)
+            val rest = removeAndCollapse(input, m.range)
+            return if (parsed is DateParseResult.Success) {
+                DateResult(CalendarCore.etToJdn(parsed.etDate.day, parsed.etDate.month0, parsed.etDate.year), rest)
+            } else {
+                DateResult(null, rest, ParseIssue.INVALID_DATE)
             }
         }
 
-        // 2. "in N days" / "after N days"
-        val inDaysRegex = Regex("""(?:^|\s)(?:in|after)\s+(\d{1,3})\s+days?(?=$|\s|,|\.)""", RegexOption.IGNORE_CASE)
-        inDaysRegex.find(input)?.let { m ->
-            val offset = m.groupValues[1].toIntOrNull()
-            if (offset != null && offset >= 0) {
-                return DateResult(todayJdn + offset, removeAndCollapse(input, m.range))
-            }
-        }
+        // 2. Relative expressions
+        extractRelativeDate(input, todayGc, todayJdn)?.let { return it }
 
         // 3. "day after tomorrow" / Amharic "ከነገ ወዲያ"
         val dayAfterTomorrowRegex = Regex("""(?:^|\s)(?:the\s+)?day\s+after\s+tomorrow(?=$|\s|,|\.)""", RegexOption.IGNORE_CASE)
@@ -322,7 +478,7 @@ object NaturalLanguageEventParser {
         }
 
         // 4. "tomorrow" / "tmrw" / "ነገ"
-        val tomorrowRegex = Regex("""(?:^|\s)(?:tomorrow|tmrw|ነገ)(?=$|\s|,|\.)""", RegexOption.IGNORE_CASE)
+        val tomorrowRegex = Regex("""(?:^|\s)(?:tomorrow|tommorow|tommorrow|tomorow|tomorro|tmrw|ነገ)(?=$|\s|,|\.)""", RegexOption.IGNORE_CASE)
         tomorrowRegex.find(input)?.let { m ->
             return DateResult(todayJdn + 1, removeAndCollapse(input, m.range))
         }
@@ -359,58 +515,67 @@ object NaturalLanguageEventParser {
             }
         }
 
-        // 7. Month Name + Day (+ optional Year) for both GC and EC months
-        val allMonthPattern = (GC_MONTH_ALIASES.keys + ET_MONTH_ALIASES.keys).joinToString("|") { Regex.escape(it) }
+        // 7. Month name + day ("December 15") or day + month name ("15th of December"), optional year
+        val monthPattern = (GC_MONTH_ALIASES.keys + ET_MONTH_ALIASES.keys)
+            .sortedByDescending { it.length }
+            .joinToString("|") { Regex.escape(it) }
         val monthDayRegex = Regex(
-            """(?:^|\s)(?:on\s+)?($allMonthPattern)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?(?=$|\s|,|\.)""",
+            """(?:^|\s)(?:on\s+)?(?:the\s+)?(?:($monthPattern)\s+(\d{1,2})(?:st|nd|rd|th)?|""" +
+                """(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?($monthPattern))(?:,?\s+(\d{4}))?$END""",
             RegexOption.IGNORE_CASE
         )
         monthDayRegex.find(input)?.let { m ->
-            val monthToken = m.groupValues[1].lowercase()
-            val day = m.groupValues[2].toIntOrNull()
-            val explicitYear = m.groupValues[3].toIntOrNull()
-
-            if (day != null) {
-                GC_MONTH_ALIASES[monthToken]?.let { month1 ->
-                    var year = explicitYear ?: todayGc.year
-                    var maxDay = CalendarCore.gcMonthDays(month1, year)
-                    if (day in 1..maxDay) {
-                        var jdn = CalendarCore.gcToJdn(day, month1, year)
-                        if (explicitYear == null && jdn < todayJdn) {
-                            year += 1
-                            maxDay = CalendarCore.gcMonthDays(month1, year)
-                            if (day <= maxDay) jdn = CalendarCore.gcToJdn(day, month1, year)
-                        }
-                        return DateResult(jdn, removeAndCollapse(input, m.range))
-                    }
-                }
-                ET_MONTH_ALIASES[monthToken]?.let { month0 ->
-                    var year = explicitYear ?: todayEt.year
-                    var maxDay = CalendarCore.etMonthDays(month0, year)
-                    if (day in 1..maxDay) {
-                        var jdn = CalendarCore.etToJdn(day, month0, year)
-                        if (explicitYear == null && jdn < todayJdn) {
-                            year += 1
-                            maxDay = CalendarCore.etMonthDays(month0, year)
-                            if (day <= maxDay) jdn = CalendarCore.etToJdn(day, month0, year)
-                        }
-                        return DateResult(jdn, removeAndCollapse(input, m.range))
-                    }
-                }
+            val g = m.groupValues
+            val monthToken = (g[1] + g[4]).lowercase()
+            val day = (g[2] + g[3]).toInt()
+            val explicitYear = g[5].toIntOrNull()
+            val gcMonth = GC_MONTH_ALIASES[monthToken]
+            val etMonth = ET_MONTH_ALIASES[monthToken]
+            val daysIn: (Int) -> Int
+            val toJdn: (Int) -> Int
+            val thisYear: Int
+            if (gcMonth != null) {
+                daysIn = { CalendarCore.gcMonthDays(gcMonth, it) }
+                toJdn = { CalendarCore.gcToJdn(day, gcMonth, it) }
+                thisYear = todayGc.year
+            } else {
+                val month0 = etMonth ?: return@let
+                daysIn = { CalendarCore.etMonthDays(month0, it) }
+                toJdn = { CalendarCore.etToJdn(day, month0, it) }
+                thisYear = todayEt.year
             }
+            val jdn = if (explicitYear != null) {
+                if (day in 1..daysIn(explicitYear)) toJdn(explicitYear) else null
+            } else {
+                nextMonthDay(thisYear, todayJdn, day, daysIn, toJdn)
+            }
+            return DateResult(
+                targetJdn = jdn,
+                remainingText = removeAndCollapse(input, m.range),
+                issue = if (jdn == null) ParseIssue.INVALID_DATE else null
+            )
         }
 
         return null
     }
 
-    private fun inferCalendarSystemFromYear(dateText: String, fallback: CalendarSystem): CalendarSystem {
-        val parts = dateText.split('/')
-        val year = parts.getOrNull(2)?.toIntOrNull() ?: return fallback
+    /**
+     * Ethiopian years run 7-8 behind Gregorian ones, so the calendar whose current year is closest
+     * to the written year is the one meant. A tie falls back to the calendar the app is showing.
+     */
+    private fun inferCalendarSystem(
+        dateText: String,
+        todayEt: EtDate,
+        todayGc: GcDate,
+        fallback: CalendarSystem
+    ): CalendarSystem {
+        val year = dateText.substringAfterLast('/').toIntOrNull() ?: return fallback
+        val etDistance = abs(year - todayEt.year)
+        val gcDistance = abs(year - todayGc.year)
         return when {
-            year in 1990..2035 && fallback == CalendarSystem.ETHIOPIAN -> CalendarSystem.ETHIOPIAN
-            year >= 2036 -> CalendarSystem.GREGORIAN
-            year < 2015 -> CalendarSystem.GREGORIAN
-            else -> fallback
+            abs(etDistance - gcDistance) <= 1 -> fallback
+            etDistance < gcDistance -> CalendarSystem.ETHIOPIAN
+            else -> CalendarSystem.GREGORIAN
         }
     }
 

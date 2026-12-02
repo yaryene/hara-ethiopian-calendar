@@ -78,6 +78,7 @@ import androidx.compose.ui.window.Dialog
 import com.haracalendar.core.AnniversaryCore
 import com.haracalendar.core.BirthdayCore
 import com.haracalendar.core.CalendarCore
+import com.haracalendar.core.EventRecurrence
 import com.haracalendar.core.ProductivityCore
 import com.haracalendar.localization.HaraStrings
 import com.haracalendar.model.AnniversaryEntry
@@ -90,6 +91,7 @@ import com.haracalendar.model.CalendarCell
 import com.haracalendar.model.CalendarSystem
 import com.haracalendar.model.DateNote
 import com.haracalendar.model.EtDate
+import com.haracalendar.model.EventRepeat
 import com.haracalendar.model.GcDate
 import com.haracalendar.model.Habit
 import com.haracalendar.model.NationalHoliday
@@ -98,6 +100,7 @@ import com.haracalendar.model.UserEvent
 import com.haracalendar.theme.HaraPalette
 import com.haracalendar.theme.HaraRadius
 import com.haracalendar.theme.HaraSpacing
+import com.haracalendar.platform.PlatformBackHandler
 import com.haracalendar.theme.HaraTheme
 import com.haracalendar.theme.monthHeroDrawable
 import com.haracalendar.ui.components.HaraCalendarSystemPill
@@ -147,6 +150,7 @@ fun HomeScreen(
     var noteDialogTargetJdn by remember { mutableStateOf<Int?>(null) }
     var editingNote by remember { mutableStateOf<DateNote?>(null) }
     var isBottomSheetOpen by remember { mutableStateOf(false) }
+    PlatformBackHandler(enabled = isBottomSheetOpen) { isBottomSheetOpen = false }
 
     val dateNoteJdns = remember(dateNotes) { ProductivityCore.noteDateJdnSet(dateNotes) }
 
@@ -183,18 +187,8 @@ fun HomeScreen(
     }
 
     val monthEvents = remember(isEthiopianMode, viewMonth0, viewYear, gcViewMonth1, gcViewYear, allEvents, gridCells) {
-        if (isEthiopianMode) {
-            allEvents.filter {
-                it.month0 == viewMonth0 && (!it.notifyThisYearOnly || it.year == viewYear)
-            }
-        } else {
-            val currentEtDatesInGrid = gridCells.filter { it.isCurrentMonth }.map { it.etDate }.toSet()
-            allEvents.filter { ev ->
-                currentEtDatesInGrid.any { et ->
-                    ev.month0 == et.month0 && ev.day == et.day && (!ev.notifyThisYearOnly || ev.year == et.year)
-                }
-            }
-        }
+        val visibleDates = gridCells.filter { it.isCurrentMonth }.map { it.etDate }
+        allEvents.filter { ev -> visibleDates.any { EventRecurrence.occursOn(ev, it) } }
     }
 
     val heroMonth0 = if (isEthiopianMode) viewMonth0 else CalendarCore.heroMonthIndexForGcMonth(gcViewMonth1)
@@ -664,10 +658,7 @@ fun HomeScreen(
     selectedCellForPopup?.let { cell ->
         val dayHolidays = remember(cell.etDate) { CalendarCore.getHolidaysOnDate(cell.etDate) }
         val dayEvents = remember(allEvents, cell.etDate) {
-            allEvents.filter {
-                it.month0 == cell.etDate.month0 && it.day == cell.etDate.day &&
-                    (!it.notifyThisYearOnly || it.year == cell.etDate.year)
-            }
+            allEvents.filter { EventRecurrence.occursOn(it, cell.etDate) }
         }
         val cellJdn = remember(cell.etDate) {
             CalendarCore.etToJdn(cell.etDate.day, cell.etDate.month0, cell.etDate.year)
@@ -986,7 +977,11 @@ private fun HolidaysAndPlansDrawer(
                     val minStr = ev.minute.toString().padStart(2, '0')
                     val placeStr = if (ev.place.isNotBlank()) " • ${ev.place}" else ""
                     val period = if (language == AppLanguage.AMHARIC) ev.magnitude.amharicLabel else ev.magnitude.englishLabel
-                    val monthName = CalendarCore.etMonthName(ev.month0, language)
+                    val datePart = when {
+                        ev.repeat == EventRepeat.NONE -> "${CalendarCore.etMonthName(ev.month0, language)} ${ev.day}"
+                        language == AppLanguage.AMHARIC -> ev.repeat.amharicLabel
+                        else -> ev.repeat.englishLabel
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1011,7 +1006,7 @@ private fun HolidaysAndPlansDrawer(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "$monthName ${ev.day} • ${ev.hour}:$minStr $period$placeStr",
+                                text = "$datePart • ${ev.hour}:$minStr $period$placeStr",
                                 color = tokens.textMuted,
                                 fontSize = 11.sp
                             )

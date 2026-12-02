@@ -5,6 +5,7 @@ import com.haracalendar.model.AppLanguage
 import com.haracalendar.model.BirthdayEntry
 import com.haracalendar.model.DateNote
 import com.haracalendar.model.EtDate
+import com.haracalendar.model.EventRepeat
 import com.haracalendar.model.GcDate
 import com.haracalendar.model.Habit
 import com.haracalendar.model.HabitFrequency
@@ -334,10 +335,7 @@ object ProductivityCore {
             result.add(AgendaItem(AgendaItemKind.PLANNER_BLOCK, "$prefix${b.title}", subtitle, b.isDone))
         }
 
-        events.filter {
-            it.month0 == todayEt.month0 && it.day == todayEt.day &&
-                (!it.notifyThisYearOnly || it.year == todayEt.year)
-        }.forEach { ev ->
+        events.filter { EventRecurrence.occursOn(it, todayEt) }.forEach { ev ->
             val minStr = ev.minute.toString().padStart(2, '0')
             val period = if (language == AppLanguage.AMHARIC) ev.magnitude.amharicLabel else ev.magnitude.englishLabel
             val place = if (ev.place.isNotBlank()) " • ${ev.place}" else ""
@@ -412,7 +410,9 @@ object ProductivityCore {
 
         // 2. Personal Events
         events.forEach { ev ->
-            val targetEt: EtDate? = if (ev.notifyThisYearOnly) {
+            val targetEt: EtDate? = if (ev.repeat != EventRepeat.NONE) {
+                CalendarCore.jdnToEt(EventRecurrence.nextRepeatJdn(ev, todayJdn))
+            } else if (ev.notifyThisYearOnly) {
                 val maxDay = CalendarCore.etMonthDays(ev.month0, ev.year)
                 val cand = EtDate(ev.day.coerceIn(1, maxDay), ev.month0, ev.year)
                 val jdn = CalendarCore.etToJdn(cand.day, cand.month0, cand.year)

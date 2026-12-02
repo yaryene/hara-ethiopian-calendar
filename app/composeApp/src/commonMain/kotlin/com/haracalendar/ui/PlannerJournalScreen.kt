@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.haracalendar.core.CalendarCore
+import com.haracalendar.core.EventRecurrence
 import com.haracalendar.core.ProductivityCore
 import com.haracalendar.localization.HaraStrings
 import com.haracalendar.model.AppLanguage
@@ -151,10 +152,7 @@ fun PlannerJournalScreen(
     }
     val dayHolidays = remember(selectedEt) { CalendarCore.getHolidaysOnDate(selectedEt) }
     val dayEvents = remember(allEvents, selectedEt) {
-        allEvents.filter {
-            it.month0 == selectedEt.month0 && it.day == selectedEt.day &&
-                (!it.notifyThisYearOnly || it.year == selectedEt.year)
-        }
+        allEvents.filter { EventRecurrence.occursOn(it, selectedEt) }
     }
     val dayTodos = remember(todos, selectedJdn) {
         todos.filter { it.dueJdn == selectedJdn }

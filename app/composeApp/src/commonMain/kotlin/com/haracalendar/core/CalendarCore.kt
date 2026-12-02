@@ -496,10 +496,7 @@ object CalendarCore {
             } else {
                 getHolidaysOnDate(et).map { it.amharicTitle }
             }
-            val hasEvent = userEvents.any { ev ->
-                ev.month0 == et.month0 && ev.day == et.day &&
-                    (!ev.notifyThisYearOnly || ev.year == et.year)
-            }
+            val hasEvent = userEvents.any { ev -> EventRecurrence.occursOn(ev, et) }
             val hasBirthdayOnCell = birthdays.any { BirthdayCore.isBirthdayOnDate(it, et, gc) }
             val hasAnniversaryOnCell = anniversaries.any { AnniversaryCore.isAnniversaryOnDate(it, et, gc) }
             cells.add(
@@ -590,10 +587,7 @@ object CalendarCore {
             val holidaysOnDay = holidaysForEtYear(et.year)
                 .filter { it.etDate.month0 == et.month0 && it.etDate.day == et.day }
                 .map { it.amharicTitle }
-            val hasEvent = userEvents.any { ev ->
-                ev.month0 == et.month0 && ev.day == et.day &&
-                    (!ev.notifyThisYearOnly || ev.year == et.year)
-            }
+            val hasEvent = userEvents.any { ev -> EventRecurrence.occursOn(ev, et) }
             val hasBirthdayOnCell = birthdays.any { BirthdayCore.isBirthdayOnDate(it, et, gc) }
             val hasAnniversaryOnCell = anniversaries.any { AnniversaryCore.isAnniversaryOnDate(it, et, gc) }
             cells.add(

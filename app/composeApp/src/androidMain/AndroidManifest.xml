@@ -38,6 +38,15 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name="com.haracalendar.widget.WidgetDateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Small 4x1 Widget -->
         <receiver
             android:name="com.haracalendar.widget.WidgetSmallProvider"

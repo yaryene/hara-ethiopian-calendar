@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -48,6 +50,8 @@ import com.haracalendar.model.CalendarSystem
 import com.haracalendar.model.EtDate
 import com.haracalendar.platform.AppDependencies
 import com.haracalendar.platform.SystemBarAppearance
+import com.haracalendar.platform.OnAppResumed
+import com.haracalendar.platform.PlatformBackHandler
 import com.haracalendar.platform.currentLocalGcDate
 import com.haracalendar.platform.currentLocalHour24
 import com.haracalendar.theme.HaraCalendarTheme
@@ -90,7 +94,7 @@ fun HaraCalendarRoot(
             customPrimaryArgb = settings.customPrimaryArgb,
             customAccentArgb = settings.customAccentArgb
         ) {
-            val todayGc = remember { currentLocalGcDate() }
+            var todayGc by remember { mutableStateOf(currentLocalGcDate()) }
             val todayEt = remember(todayGc) { CalendarCore.gcToEc(todayGc) }
 
             var showSplash by remember { mutableStateOf(true) }
@@ -126,6 +130,55 @@ fun HaraCalendarRoot(
             LaunchedEffect(Unit) {
                 delay(850)
                 showSplash = false
+            }
+
+            // Keep "today" current: on return to the foreground and while the app stays open
+            fun refreshToday() {
+                val newGc = currentLocalGcDate()
+                if (newGc == todayGc) return
+                val newEt = CalendarCore.gcToEc(newGc)
+                if (viewMonth0 == todayEt.month0 && viewYear == todayEt.year) {
+                    viewMonth0 = newEt.month0
+                    viewYear = newEt.year
+                }
+                if (gcViewMonth1 == todayGc.month1 && gcViewYear == todayGc.year) {
+                    gcViewMonth1 = newGc.month1
+                    gcViewYear = newGc.year
+                }
+                todayGc = newGc
+                deps.actions.notifyWidgetsUpdated()
+            }
+            OnAppResumed { refreshToday() }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    delay(15_000)
+                    refreshToday()
+                }
+            }
+
+            // Move the default date of a screen forward only while that screen is closed,
+            // so a form being filled in across midnight keeps the date the user sees
+            var eventDefaultDate by remember { mutableStateOf(todayEt) }
+            var plannerDefaultDate by remember { mutableStateOf(todayEt) }
+            LaunchedEffect(todayEt, currentScreen) {
+                if (currentScreen != AppScreen.USER_EVENTS) {
+                    if (eventTargetDate == eventDefaultDate) eventTargetDate = todayEt
+                    eventDefaultDate = todayEt
+                }
+                if (currentScreen != AppScreen.PLANNER_JOURNAL) {
+                    if (plannerTargetDate == plannerDefaultDate) plannerTargetDate = todayEt
+                    plannerDefaultDate = todayEt
+                }
+            }
+
+            var eventFormHasUnsavedInput by remember { mutableStateOf(false) }
+            var pendingLeaveTarget by remember { mutableStateOf<AppScreen?>(null) }
+            fun navigateTo(target: AppScreen) {
+                if (currentScreen == AppScreen.USER_EVENTS && target != currentScreen && eventFormHasUnsavedInput) {
+                    pendingLeaveTarget = target
+                } else {
+                    currentScreen = target
+                }
             }
 
             fun refreshEvents() {
@@ -196,6 +249,11 @@ fun HaraCalendarRoot(
                         }
                     )
                 } else {
+                    PlatformBackHandler(enabled = currentScreen != AppScreen.HOME) { navigateTo(AppScreen.HOME) }
+                    // Composed only while open so that it takes priority over the screens' own handlers
+                    if (drawerState.isOpen) {
+                        PlatformBackHandler { scope.launch { drawerState.close() } }
+                    }
                     ModalNavigationDrawer(
                         drawerState = drawerState,
                         drawerContent = {
@@ -203,7 +261,7 @@ fun HaraCalendarRoot(
                                 currentScreen = currentScreen,
                                 settings = settings,
                                 onNavigate = { target ->
-                                    currentScreen = target
+                                    navigateTo(target)
                                     scope.launch { drawerState.close() }
                                 },
                                 onShare = {
@@ -343,7 +401,8 @@ fun HaraCalendarRoot(
                                 settings = settings,
                                 onOpenDrawer = openDrawer,
                                 onChangeCalendarSystem = ::switchCalendarSystem,
-                                onGoHome = { currentScreen = AppScreen.HOME },
+                                onGoHome = { navigateTo(AppScreen.HOME) },
+                                onUnsavedInputChange = { eventFormHasUnsavedInput = it },
                                 onSaveEvent = { ev ->
                                     val id = deps.events.insertEvent(ev)
                                     val saved = ev.copy(id = id)
@@ -524,6 +583,32 @@ fun HaraCalendarRoot(
                                 onAccept = {}
                             )
                         }
+                    }
+
+                    pendingLeaveTarget?.let { target ->
+                        AlertDialog(
+                            onDismissRequest = { pendingLeaveTarget = null },
+                            containerColor = tokens.surface,
+                            titleContentColor = tokens.textPrimary,
+                            textContentColor = tokens.textSecondary,
+                            title = { Text(strings.discardEventTitle, fontWeight = FontWeight.Bold) },
+                            text = { Text(strings.discardEventBody, fontSize = 13.sp) },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        pendingLeaveTarget = null
+                                        currentScreen = target
+                                    }
+                                ) {
+                                    Text(strings.discardEventConfirm, color = tokens.error, fontWeight = FontWeight.Bold)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { pendingLeaveTarget = null }) {
+                                    Text(strings.keepEditing, color = tokens.lakeTana)
+                                }
+                            }
+                        )
                     }
 
                     if (showUsageHelp) {

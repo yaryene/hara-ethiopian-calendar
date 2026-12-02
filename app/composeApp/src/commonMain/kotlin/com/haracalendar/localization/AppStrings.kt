@@ -270,6 +270,17 @@ interface AppStrings {
     val smartEventHint: String
     val smartEventFillForm: String
     val smartEventQuickSave: String
+    val repeatLabel: String
+    val smartNoDateNotice: String
+    val smartIssueInvalidDate: String
+    val smartIssuePastDate: String
+    val smartIssueUnclearDate: String
+    val smartIssueUnsupportedRepeat: String
+    val smartPickDateHint: String
+    val discardEventTitle: String
+    val discardEventBody: String
+    val discardEventConfirm: String
+    val keepEditing: String
 
     // Smart Reminders
     val eventImportanceLabel: String
@@ -629,6 +640,17 @@ object AmharicStrings : AppStrings {
     override val smartEventHint = "ለምሳሌ: Remind me to call my brother next Friday at 3 PM"
     override val smartEventFillForm = "ወደ ቅጽ ሙላ"
     override val smartEventQuickSave = "ፈጣን አስቀምጥ"
+    override val repeatLabel = "ድግግሞሽ"
+    override val smartNoDateNotice = "ቀን አልተገኘም፤ ዛሬ ተወስዷል።"
+    override val smartIssueInvalidDate = "ይህ ቀን የለም። እባክዎ ያስተካክሉ።"
+    override val smartIssuePastDate = "ይህ ቀን ያለፈ ነው። እባክዎ ያስተካክሉ።"
+    override val smartIssueUnclearDate = "ቀኑን መረዳት አልተቻለም። እባክዎ ቀን ያስገቡ።"
+    override val smartIssueUnsupportedRepeat = "ይህ ድግግሞሽ አይደገፍም። በየቀኑ፣ በየሳምንቱ ወይም በየዓመቱ ይጠቀሙ።"
+    override val smartPickDateHint = "ቀኑን በቅጹ ላይ ይምረጡ።"
+    override val discardEventTitle = "ያልተቀመጠ ክንዋኔ ይጣል?"
+    override val discardEventBody = "ያስገቡት መረጃ አልተቀመጠም።"
+    override val discardEventConfirm = "ጣል"
+    override val keepEditing = "ማስተካከል ቀጥል"
     override val eventImportanceLabel = "የክንዋኔው አስፈላጊነት"
     override val smartRecommendationTitle = "ብልህ የማስታወሻ ምክር"
     override val applyRecommendationCta = "ምክሩን ተጠቀም"
@@ -978,6 +1000,17 @@ object EnglishStrings : AppStrings {
     override val smartEventHint = "e.g. Remind me to call my brother next Friday at 3 PM"
     override val smartEventFillForm = "Fill Form"
     override val smartEventQuickSave = "Quick Save"
+    override val repeatLabel = "Repeat"
+    override val smartNoDateNotice = "No date found — using today."
+    override val smartIssueInvalidDate = "That date does not exist. Please correct it."
+    override val smartIssuePastDate = "That date is in the past. Please correct it."
+    override val smartIssueUnclearDate = "Could not work out the date. Please write a date."
+    override val smartIssueUnsupportedRepeat = "This repetition is not supported. Use daily, weekly or yearly."
+    override val smartPickDateHint = "Choose the date in the form."
+    override val discardEventTitle = "Discard unsaved event?"
+    override val discardEventBody = "What you entered has not been saved."
+    override val discardEventConfirm = "Discard"
+    override val keepEditing = "Keep editing"
     override val eventImportanceLabel = "Event Importance"
     override val smartRecommendationTitle = "Smart Reminder Suggestion"
     override val applyRecommendationCta = "Apply"

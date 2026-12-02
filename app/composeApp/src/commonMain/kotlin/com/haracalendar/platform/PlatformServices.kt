@@ -97,5 +97,13 @@ expect fun currentLocalGcDate(): GcDate
 expect fun currentLocalHour24(): Int
 expect fun isPastEthiopianDateTime(day: Int, month0: Int, etYear: Int, hour24: Int, minute: Int): Boolean
 
+/** Intercepts the Android system Back action. No-op on iOS, which has no such action. */
+@Composable
+expect fun PlatformBackHandler(enabled: Boolean = true, onBack: () -> Unit)
+
+/** Runs [action] every time the app returns to the foreground. */
+@Composable
+expect fun OnAppResumed(action: () -> Unit)
+
 @Composable
 expect fun SystemBarAppearance(useLightIcons: Boolean)

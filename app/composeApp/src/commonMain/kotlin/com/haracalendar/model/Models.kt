@@ -37,6 +37,22 @@ enum class TimeMagnitude(val code: Int, val amharicLabel: String, val englishLab
     }
 }
 
+/** Sub-yearly repetition. One-time vs. yearly stays in [UserEvent.notifyThisYearOnly]. */
+enum class EventRepeat(
+    val code: Int,
+    val periodDays: Int,
+    val amharicLabel: String,
+    val englishLabel: String
+) {
+    NONE(0, 0, "አይደገምም", "None"),
+    DAILY(1, 1, "በየቀኑ", "Daily"),
+    WEEKLY(2, 7, "በየሳምንቱ", "Weekly");
+
+    companion object {
+        fun fromCode(code: Int): EventRepeat = entries.firstOrNull { it.code == code } ?: NONE
+    }
+}
+
 enum class EventImportance(
     val code: Int,
     val amharicLabel: String,
@@ -68,7 +84,8 @@ data class UserEvent(
     val notifyThisYearOnly: Boolean,
     val notified: Boolean = false,
     val importance: EventImportance = EventImportance.NORMAL,
-    val reminderOffsetsMinutes: List<Int> = listOf(0)
+    val reminderOffsetsMinutes: List<Int> = listOf(0),
+    val repeat: EventRepeat = EventRepeat.NONE
 )
 
 enum class HolidayId {

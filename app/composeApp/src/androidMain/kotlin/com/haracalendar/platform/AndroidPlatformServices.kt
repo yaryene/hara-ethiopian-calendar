@@ -3,8 +3,6 @@ package com.haracalendar.platform
 import android.app.Activity
 import android.app.AlarmManager
 import android.app.PendingIntent
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
@@ -16,14 +14,21 @@ import android.net.Uri
 import android.os.Build
 import android.view.SoundEffectConstants
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import com.haracalendar.app.R
 import com.haracalendar.core.AnniversaryCore
 import com.haracalendar.core.BirthdayCore
 import com.haracalendar.core.CalendarCore
+import com.haracalendar.core.EventRecurrence
 import com.haracalendar.core.SmartReminderEngine
 import com.haracalendar.model.AnniversaryCategory
 import com.haracalendar.model.AnniversaryEntry
@@ -37,6 +42,7 @@ import com.haracalendar.model.CalendarSystem
 import com.haracalendar.model.DateNote
 import com.haracalendar.model.EtDate
 import com.haracalendar.model.EventImportance
+import com.haracalendar.model.EventRepeat
 import com.haracalendar.model.GcDate
 import com.haracalendar.model.Habit
 import com.haracalendar.model.HabitCategory
@@ -50,12 +56,7 @@ import com.haracalendar.model.TodoItem
 import com.haracalendar.model.TodoPriority
 import com.haracalendar.model.UserEvent
 import com.haracalendar.receiver.AlarmReceiver
-import com.haracalendar.widget.WidgetAgendaProvider
-import com.haracalendar.widget.WidgetCountdownProvider
-import com.haracalendar.widget.WidgetLargeProvider
-import com.haracalendar.widget.WidgetMediumProvider
-import com.haracalendar.widget.WidgetMonthlyCalendarProvider
-import com.haracalendar.widget.WidgetSmallProvider
+import com.haracalendar.widget.WidgetRefresher
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -77,6 +78,22 @@ actual fun isPastEthiopianDateTime(day: Int, month0: Int, etYear: Int, hour24: I
         set(Calendar.MILLISECOND, 0)
     }
     return target.timeInMillis < System.currentTimeMillis()
+}
+
+@Composable
+actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) = BackHandler(enabled, onBack)
+
+@Composable
+actual fun OnAppResumed(action: () -> Unit) {
+    val current by rememberUpdatedState(action)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) current()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
 }
 
 @Composable
@@ -115,7 +132,8 @@ class HaraDbHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
                 notified INTEGER,
                 url TEXT,
                 importance INTEGER NOT NULL DEFAULT 1,
-                reminder_offsets TEXT NOT NULL DEFAULT '0'
+                reminder_offsets TEXT NOT NULL DEFAULT '0',
+                repeat_rule INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -250,6 +268,9 @@ class HaraDbHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
         if ("reminder_offsets" !in existingCols) {
             db.execSQL("ALTER TABLE $TABLE_USER_EVENTS ADD COLUMN reminder_offsets TEXT NOT NULL DEFAULT '0'")
         }
+        if ("repeat_rule" !in existingCols) {
+            db.execSQL("ALTER TABLE $TABLE_USER_EVENTS ADD COLUMN repeat_rule INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     companion object {
@@ -274,7 +295,7 @@ class AndroidEventRepository(context: Context) : EventRepository {
         val list = mutableListOf<UserEvent>()
         val db = helper.readableDatabase
         db.rawQuery(
-            "SELECT id, name, place, year, month, day, hour, minute, magnitude, notifyme, notify_this_year_only, notified, importance, reminder_offsets FROM ${HaraDbHelper.TABLE_USER_EVENTS} ORDER BY year DESC, month ASC, day ASC",
+            "SELECT id, name, place, year, month, day, hour, minute, magnitude, notifyme, notify_this_year_only, notified, importance, reminder_offsets, repeat_rule FROM ${HaraDbHelper.TABLE_USER_EVENTS} ORDER BY year DESC, month ASC, day ASC",
             null
         ).use { c ->
             while (c.moveToNext()) {
@@ -297,7 +318,8 @@ class AndroidEventRepository(context: Context) : EventRepository {
                         notifyThisYearOnly = c.getInt(10) == 1,
                         notified = c.getInt(11) == 1,
                         importance = EventImportance.fromCode(c.getInt(12)),
-                        reminderOffsetsMinutes = parsedOffsets
+                        reminderOffsetsMinutes = parsedOffsets,
+                        repeat = EventRepeat.fromCode(c.getInt(14))
                     )
                 )
             }
@@ -306,10 +328,12 @@ class AndroidEventRepository(context: Context) : EventRepository {
     }
 
     override fun getEventsForMonth(month0: Int, etYear: Int): List<UserEvent> =
-        getAllEvents().filter { it.month0 == month0 && (!it.notifyThisYearOnly || it.year == etYear) }
+        getAllEvents().filter { ev ->
+            (1..CalendarCore.etMonthDays(month0, etYear)).any { EventRecurrence.occursOn(ev, EtDate(it, month0, etYear)) }
+        }
 
     override fun getEventsForDay(day: Int, month0: Int, etYear: Int): List<UserEvent> =
-        getEventsForMonth(month0, etYear).filter { it.day == day }
+        getAllEvents().filter { EventRecurrence.occursOn(it, EtDate(day, month0, etYear)) }
 
     override fun insertEvent(event: UserEvent): Long {
         val values = toContentValues(event)
@@ -359,6 +383,7 @@ class AndroidEventRepository(context: Context) : EventRepository {
         put("url", "")
         put("importance", event.importance.code)
         put("reminder_offsets", event.reminderOffsetsMinutes.distinct().ifEmpty { listOf(0) }.joinToString(","))
+        put("repeat_rule", event.repeat.code)
     }
 }
 
@@ -421,20 +446,37 @@ class AndroidReminderScheduler(private val context: Context) : ReminderScheduler
     private val appContext = context.applicationContext
     private val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
+    private companion object {
+        const val MAX_OFFSETS = 8
+    }
+
     override fun scheduleEvent(event: UserEvent) {
         if (!event.notifyMe) return
-        val gc = CalendarCore.ecToGc(EtDate(event.day, event.month0, event.year))
         val hour24 = CalendarCore.to24Hour(event.hour, event.magnitude)
-        val cal = Calendar.getInstance().apply {
-            set(gc.year, gc.month1 - 1, gc.day, hour24, event.minute, 0)
-            set(Calendar.MILLISECOND, 0)
+        fun startMillis(jdn: Int): Long {
+            val gc = CalendarCore.jdnToGc(jdn)
+            return Calendar.getInstance().apply {
+                set(gc.year, gc.month1 - 1, gc.day, hour24, event.minute, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
         }
-        val baseMillis = cal.timeInMillis
+        val startJdn = EventRecurrence.startJdn(event)
+        val period = event.repeat.periodDays
+        val today = currentLocalGcDate()
+        // Look one period back: an "Evening" event can still lie ahead on the day after its date
+        val firstJdn = if (period == 0) startJdn else {
+            EventRecurrence.nextRepeatJdn(event, CalendarCore.gcToJdn(today.day, today.month1, today.year) - period)
+        }
         val nowMillis = System.currentTimeMillis()
         val offsets = event.reminderOffsetsMinutes.distinct().ifEmpty { listOf(0) }
 
-        offsets.take(8).forEachIndexed { idx, offsetMin ->
-            val triggerMillis = baseMillis - offsetMin * 60_000L
+        offsets.take(MAX_OFFSETS).forEachIndexed { idx, offsetMin ->
+            var occurrenceJdn = firstJdn
+            var triggerMillis = startMillis(occurrenceJdn) - offsetMin * 60_000L
+            while (period > 0 && triggerMillis <= nowMillis) {
+                occurrenceJdn += period
+                triggerMillis = startMillis(occurrenceJdn) - offsetMin * 60_000L
+            }
             if (triggerMillis <= nowMillis) return@forEachIndexed
 
             val importanceTag = event.importance.amharicLabel
@@ -451,7 +493,10 @@ class AndroidReminderScheduler(private val context: Context) : ReminderScheduler
                 putExtra(AlarmReceiver.EXTRA_TITLE, "ሓራ ቀን መቁጠሪያ • $importanceTag")
                 putExtra(AlarmReceiver.EXTRA_MESSAGE, body)
             }
-            val requestCode = (event.id.toInt() * 100) + idx
+            // Alternate between two slots so arming the next occurrence never replaces an alarm
+            // that is already due but that Android has not delivered yet
+            val slot = if (period > 0) ((occurrenceJdn - startJdn) / period) % 2 else 0
+            val requestCode = (event.id.toInt() * 100) + slot * MAX_OFFSETS + idx
             val pi = PendingIntent.getBroadcast(
                 appContext,
                 requestCode,
@@ -469,7 +514,7 @@ class AndroidReminderScheduler(private val context: Context) : ReminderScheduler
 
     override fun cancelEvent(eventId: Long) {
         val intent = Intent(appContext, AlarmReceiver::class.java)
-        val reqCodes = listOf(eventId.toInt()) + (0 until 8).map { (eventId.toInt() * 100) + it }
+        val reqCodes = listOf(eventId.toInt()) + (0 until 2 * MAX_OFFSETS).map { (eventId.toInt() * 100) + it }
         reqCodes.forEach { rc ->
             val pi = PendingIntent.getBroadcast(
                 appContext,
@@ -651,31 +696,7 @@ class AndroidPlatformActions(private val context: Context) : PlatformActions {
         appContext.startActivity(intent)
     }
 
-    override fun notifyWidgetsUpdated() {
-        val mgr = AppWidgetManager.getInstance(appContext)
-        listOf(
-            WidgetSmallProvider::class.java,
-            WidgetMediumProvider::class.java,
-            WidgetLargeProvider::class.java,
-            WidgetMonthlyCalendarProvider::class.java,
-            WidgetAgendaProvider::class.java,
-            WidgetCountdownProvider::class.java
-        ).forEach { cls ->
-            val ids = mgr.getAppWidgetIds(ComponentName(appContext, cls))
-            if (ids.isNotEmpty()) {
-                val updateIntent = Intent(appContext, cls).apply {
-                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-                }
-                appContext.sendBroadcast(updateIntent)
-                if (cls == WidgetLargeProvider::class.java) {
-                    mgr.notifyAppWidgetViewDataChanged(ids, R.id.widget_large_events_list)
-                } else if (cls == WidgetAgendaProvider::class.java) {
-                    mgr.notifyAppWidgetViewDataChanged(ids, R.id.widget_agenda_list)
-                }
-            }
-        }
-    }
+    override fun notifyWidgetsUpdated() = WidgetRefresher.refreshAll(appContext)
 
     override fun showToast(message: String) {
         Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
