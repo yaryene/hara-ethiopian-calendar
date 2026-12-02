@@ -328,6 +328,36 @@ fun <T> HaraSegmentedToggle(
 }
 
 @Composable
+fun HaraFilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = HaraTheme.tokens
+    val bg by animateColorAsState(if (selected) tokens.abbayBlue else tokens.surfaceVariant)
+    val fg by animateColorAsState(if (selected) tokens.onAbbayBlue else tokens.textSecondary)
+    val border = if (selected) tokens.warmGold.copy(alpha = 0.7f) else tokens.border
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(HaraRadius.pill))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(HaraRadius.pill))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = fg,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
 fun HaraStatusPill(
     text: String,
     containerColor: Color,

@@ -24,10 +24,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
@@ -178,6 +182,30 @@ fun HaraDrawerSheet(
                     label = strings.navUserEvents,
                     selected = currentScreen == AppScreen.USER_EVENTS,
                     onClick = { onNavigate(AppScreen.USER_EVENTS) }
+                )
+                DrawerItem(
+                    icon = Icons.Default.CheckCircle,
+                    label = strings.navProductivity,
+                    selected = currentScreen == AppScreen.PRODUCTIVITY,
+                    onClick = { onNavigate(AppScreen.PRODUCTIVITY) }
+                )
+                DrawerItem(
+                    icon = Icons.Default.MenuBook,
+                    label = strings.navPlannerJournal,
+                    selected = currentScreen == AppScreen.PLANNER_JOURNAL,
+                    onClick = { onNavigate(AppScreen.PLANNER_JOURNAL) }
+                )
+                DrawerItem(
+                    icon = Icons.Default.Cake,
+                    label = strings.navBirthdays,
+                    selected = currentScreen == AppScreen.BIRTHDAYS,
+                    onClick = { onNavigate(AppScreen.BIRTHDAYS) }
+                )
+                DrawerItem(
+                    icon = Icons.Default.AutoAwesome,
+                    label = strings.navAnniversaries,
+                    selected = currentScreen == AppScreen.ANNIVERSARIES,
+                    onClick = { onNavigate(AppScreen.ANNIVERSARIES) }
                 )
             }
 

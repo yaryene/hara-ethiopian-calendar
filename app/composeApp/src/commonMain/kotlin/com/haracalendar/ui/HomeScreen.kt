@@ -18,12 +18,15 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,16 +34,22 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -66,15 +75,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.haracalendar.core.AnniversaryCore
+import com.haracalendar.core.BirthdayCore
 import com.haracalendar.core.CalendarCore
+import com.haracalendar.core.ProductivityCore
 import com.haracalendar.localization.HaraStrings
+import com.haracalendar.model.AnniversaryEntry
+import com.haracalendar.model.AnniversaryOccurrence
 import com.haracalendar.model.AppLanguage
 import com.haracalendar.model.AppSettings
+import com.haracalendar.model.BirthdayEntry
+import com.haracalendar.model.BirthdayOccurrence
 import com.haracalendar.model.CalendarCell
 import com.haracalendar.model.CalendarSystem
+import com.haracalendar.model.DateNote
 import com.haracalendar.model.EtDate
 import com.haracalendar.model.GcDate
+import com.haracalendar.model.Habit
 import com.haracalendar.model.NationalHoliday
+import com.haracalendar.model.TodoItem
 import com.haracalendar.model.UserEvent
 import com.haracalendar.theme.HaraPalette
 import com.haracalendar.theme.HaraRadius
@@ -97,35 +116,60 @@ fun HomeScreen(
     todayGc: GcDate,
     settings: AppSettings,
     allEvents: List<UserEvent>,
+    todos: List<TodoItem> = emptyList(),
+    habits: List<Habit> = emptyList(),
+    dateNotes: List<DateNote> = emptyList(),
+    birthdays: List<BirthdayEntry> = emptyList(),
+    anniversaries: List<AnniversaryEntry> = emptyList(),
     onOpenDrawer: () -> Unit,
     onShiftMonth: (Int) -> Unit,
     onResetToday: () -> Unit,
     onChangeCalendarSystem: (CalendarSystem) -> Unit,
     onLongPressDay: (EtDate) -> Unit,
     onOpenEventsTab: () -> Unit,
+    onOpenProductivity: () -> Unit = {},
+    onOpenPlannerForDate: (EtDate) -> Unit = {},
+    onOpenNotesForDate: (EtDate) -> Unit = {},
+    onAddDateNote: (DateNote) -> Unit = {},
+    onUpdateDateNote: (DateNote) -> Unit = {},
+    onDeleteDateNote: (Long) -> Unit = {},
+    onOpenBirthdays: () -> Unit = {},
+    onOpenAnniversaries: () -> Unit = {},
+    onShowMessage: (String) -> Unit = {},
     onDrawerSoundCue: () -> Unit
 ) {
     val tokens = HaraTheme.tokens
     val strings = HaraStrings.current
     val isEthiopianMode = settings.calendarSystem == CalendarSystem.ETHIOPIAN
+    val todayJdnHome = remember(todayEt) { CalendarCore.etToJdn(todayEt.day, todayEt.month0, todayEt.year) }
 
     var selectedCellForPopup by remember { mutableStateOf<CalendarCell?>(null) }
+    var noteDialogTargetJdn by remember { mutableStateOf<Int?>(null) }
+    var editingNote by remember { mutableStateOf<DateNote?>(null) }
     var isBottomSheetOpen by remember { mutableStateOf(false) }
 
-    val gridCells = remember(isEthiopianMode, viewMonth0, viewYear, gcViewMonth1, gcViewYear, todayEt, todayGc, allEvents) {
+    val dateNoteJdns = remember(dateNotes) { ProductivityCore.noteDateJdnSet(dateNotes) }
+
+    val gridCells = remember(isEthiopianMode, viewMonth0, viewYear, gcViewMonth1, gcViewYear, todayEt, todayGc, allEvents, dateNoteJdns, birthdays, anniversaries) {
         if (isEthiopianMode) {
             CalendarCore.buildMonthGrid(
                 month0 = viewMonth0,
                 etYear = viewYear,
                 todayEt = todayEt,
-                userEvents = allEvents
+                userEvents = allEvents,
+                dateNoteJdns = dateNoteJdns,
+                birthdays = birthdays,
+                anniversaries = anniversaries
             )
         } else {
             CalendarCore.buildGregorianMonthGrid(
                 month1 = gcViewMonth1,
                 gcYear = gcViewYear,
                 todayGc = todayGc,
-                userEvents = allEvents
+                userEvents = allEvents,
+                dateNoteJdns = dateNoteJdns,
+                birthdays = birthdays,
+                anniversaries = anniversaries
             )
         }
     }
@@ -495,62 +539,121 @@ fun HomeScreen(
             }
         }
 
-        // 3. Bottom Handle Bar
+        // 3. Bottom Handle Bar (Holidays & Plans + Personal Productivity Super-App Shortcut)
         val totalItems = monthHolidays.size + monthEvents.size
-        Box(
+        val pendingTodoCount = remember(todos) { todos.count { !it.isCompleted } }
+        val todayJdn = remember(todayEt) { CalendarCore.etToJdn(todayEt.day, todayEt.month0, todayEt.year) }
+        val pendingHabitsToday = remember(habits, todayJdn) { habits.count { todayJdn !in it.completedJdns } }
+        val productivityOpenCount = pendingTodoCount + pendingHabitsToday
+
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(54.dp)
                 .background(tokens.surfaceElevated)
-                .border(1.dp, tokens.border)
-                .clickable {
-                    if (!isBottomSheetOpen) {
-                        onDrawerSoundCue()
-                    }
-                    isBottomSheetOpen = !isBottomSheetOpen
-                },
-            contentAlignment = Alignment.Center
+                .border(1.dp, tokens.border),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             if (isBottomSheetOpen) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable { isBottomSheetOpen = false },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = strings.close,
-                        tint = tokens.textPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = strings.close,
-                        color = tokens.textPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = strings.close,
+                            tint = tokens.textPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = strings.close,
+                            color = tokens.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             } else {
                 Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable {
+                            onDrawerSoundCue()
+                            isBottomSheetOpen = true
+                        }
+                        .padding(horizontal = HaraSpacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowUp,
                         contentDescription = null,
                         tint = tokens.warmGoldText,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
+                    Spacer(Modifier.width(4.dp))
                     Text(
                         text = strings.holidaysAndPlans,
                         color = tokens.warmGoldText,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (totalItems > 0) {
+                        Spacer(Modifier.width(6.dp))
                         HaraStatusPill(
                             text = totalItems.toString(),
                             containerColor = tokens.abbayBlue,
                             contentColor = tokens.onAbbayBlue
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(28.dp)
+                        .background(tokens.border)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(onClick = onOpenProductivity)
+                        .padding(horizontal = HaraSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = tokens.highlandGreen,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = strings.homeProductivityCta,
+                        color = tokens.highlandGreen,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (productivityOpenCount > 0) {
+                        Spacer(Modifier.width(6.dp))
+                        HaraStatusPill(
+                            text = productivityOpenCount.toString(),
+                            containerColor = tokens.highlandGreenContainer,
+                            contentColor = tokens.highlandGreen
                         )
                     }
                 }
@@ -566,15 +669,85 @@ fun HomeScreen(
                     (!it.notifyThisYearOnly || it.year == cell.etDate.year)
             }
         }
+        val cellJdn = remember(cell.etDate) {
+            CalendarCore.etToJdn(cell.etDate.day, cell.etDate.month0, cell.etDate.year)
+        }
+        val dayTodos = remember(todos, cellJdn) {
+            todos.filter { !it.isCompleted && it.dueJdn == cellJdn }
+        }
+        val dayNotes = remember(dateNotes, cellJdn) {
+            ProductivityCore.notesForDate(dateNotes, cellJdn)
+        }
+        val dayBirthdays = remember(birthdays, cell.etDate, cell.gcDate) {
+            BirthdayCore.birthdaysOnDate(birthdays, cell.etDate, cell.gcDate)
+        }
+        val dayAnniversaries = remember(anniversaries, cell.etDate, cell.gcDate) {
+            AnniversaryCore.anniversariesOnDate(anniversaries, cell.etDate, cell.gcDate)
+        }
         DayDetailDualCardDialog(
             cell = cell,
             holidaysOnDay = dayHolidays,
             eventsOnDay = dayEvents,
+            todosOnDay = dayTodos,
+            notesOnDay = dayNotes,
+            birthdaysOnDay = dayBirthdays,
+            anniversariesOnDay = dayAnniversaries,
             language = settings.language,
             onDismiss = { selectedCellForPopup = null },
             onAddEvent = {
                 selectedCellForPopup = null
                 onLongPressDay(cell.etDate)
+            },
+            onAttachNote = {
+                editingNote = null
+                noteDialogTargetJdn = cellJdn
+            },
+            onEditNote = { note ->
+                editingNote = note
+                noteDialogTargetJdn = cellJdn
+            },
+            onOpenPlanner = {
+                selectedCellForPopup = null
+                onOpenPlannerForDate(cell.etDate)
+            },
+            onOpenBirthdays = {
+                selectedCellForPopup = null
+                onOpenBirthdays()
+            },
+            onOpenAnniversaries = {
+                selectedCellForPopup = null
+                onOpenAnniversaries()
+            }
+        )
+    }
+
+    noteDialogTargetJdn?.let { targetJdn ->
+        DateNoteEditorDialog(
+            initialNote = editingNote,
+            dateJdn = targetJdn,
+            todayJdn = todayJdnHome,
+            language = settings.language,
+            onDismiss = {
+                noteDialogTargetJdn = null
+                editingNote = null
+            },
+            onSave = { saved ->
+                if (editingNote == null) {
+                    onAddDateNote(saved)
+                } else {
+                    onUpdateDateNote(saved)
+                }
+                noteDialogTargetJdn = null
+                editingNote = null
+                onShowMessage(strings.msgNoteSaved)
+            },
+            onDelete = editingNote?.let { existing ->
+                {
+                    onDeleteDateNote(existing.id)
+                    noteDialogTargetJdn = null
+                    editingNote = null
+                    onShowMessage(strings.msgNoteDeleted)
+                }
             }
         )
     }
@@ -658,6 +831,30 @@ private fun DayGridCell(
                             .size(5.dp)
                             .clip(CircleShape)
                             .background(tokens.eventDot)
+                    )
+                }
+                if (cell.hasDateNote && cell.isCurrentMonth) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(tokens.warmGoldText)
+                    )
+                }
+                if (cell.hasBirthday && cell.isCurrentMonth) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFE07A5F))
+                    )
+                }
+                if (cell.hasAnniversary && cell.isCurrentMonth) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFA78BFA))
                     )
                 }
             }
@@ -826,14 +1023,24 @@ private fun HolidaysAndPlansDrawer(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DayDetailDualCardDialog(
     cell: CalendarCell,
     holidaysOnDay: List<NationalHoliday>,
     eventsOnDay: List<UserEvent>,
+    todosOnDay: List<TodoItem>,
+    notesOnDay: List<DateNote>,
+    birthdaysOnDay: List<BirthdayOccurrence>,
+    anniversariesOnDay: List<AnniversaryOccurrence>,
     language: AppLanguage,
     onDismiss: () -> Unit,
-    onAddEvent: () -> Unit
+    onAddEvent: () -> Unit,
+    onAttachNote: () -> Unit,
+    onEditNote: (DateNote) -> Unit,
+    onOpenPlanner: () -> Unit,
+    onOpenBirthdays: () -> Unit,
+    onOpenAnniversaries: () -> Unit
 ) {
     val tokens = HaraTheme.tokens
     val strings = HaraStrings.current
@@ -946,14 +1153,16 @@ private fun DayDetailDualCardDialog(
                 }
             }
 
-            if (holidaysOnDay.isNotEmpty() || eventsOnDay.isNotEmpty()) {
+            if (holidaysOnDay.isNotEmpty() || eventsOnDay.isNotEmpty() || todosOnDay.isNotEmpty() || notesOnDay.isNotEmpty() || birthdaysOnDay.isNotEmpty() || anniversariesOnDay.isNotEmpty()) {
                 Spacer(Modifier.height(HaraSpacing.md))
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(max = 210.dp)
                         .clip(RoundedCornerShape(HaraRadius.md))
                         .background(tokens.surfaceElevated)
                         .border(1.dp, tokens.border, RoundedCornerShape(HaraRadius.md))
+                        .verticalScroll(rememberScrollState())
                         .padding(HaraSpacing.md),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -966,6 +1175,32 @@ private fun DayDetailDualCardDialog(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
+                    birthdaysOnDay.forEach { occ ->
+                        val ageNote = occ.turningAge?.let { " (${strings.birthdayTurningPrefix} $it)" } ?: ""
+                        Text(
+                            text = "🎂 ${occ.entry.personName}$ageNote",
+                            color = Color(0xFFE07A5F),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onOpenBirthdays)
+                        )
+                    }
+                    anniversariesOnDay.forEach { occ ->
+                        val yrNote = occ.anniversaryYears?.let { y ->
+                            " (${AnniversaryCore.formatOrdinalYears(y, language)})"
+                        } ?: ""
+                        Text(
+                            text = "${occ.entry.category.emoji} ${occ.entry.title}$yrNote",
+                            color = Color(0xFFC4B5FD),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onOpenAnniversaries)
+                        )
+                    }
                     eventsOnDay.forEach { ev ->
                         val minStr = ev.minute.toString().padStart(2, '0')
                         val period = if (language == AppLanguage.AMHARIC) ev.magnitude.amharicLabel else ev.magnitude.englishLabel
@@ -976,35 +1211,134 @@ private fun DayDetailDualCardDialog(
                             fontWeight = FontWeight.Medium
                         )
                     }
+                    todosOnDay.forEach { todo ->
+                        Text(
+                            text = "☐ ${todo.title}",
+                            color = tokens.lakeTana,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    notesOnDay.forEach { note ->
+                        val noteColor = Color(note.colorTag.tintArgb)
+                        val label = if (note.title.isNotBlank()) note.title else note.content
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(HaraRadius.sm))
+                                .background(noteColor.copy(alpha = 0.10f))
+                                .clickable { onEditNote(note) }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(noteColor)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    if (note.isPinned) {
+                                        Icon(
+                                            imageVector = Icons.Default.PushPin,
+                                            contentDescription = null,
+                                            tint = noteColor,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = label,
+                                        color = tokens.textPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (note.title.isNotBlank()) {
+                                    Text(
+                                        text = note.content,
+                                        color = tokens.textSecondary,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
             Spacer(Modifier.height(HaraSpacing.md))
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 TextButton(onClick = onAddEvent) {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = null,
                         tint = tokens.lakeTana,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(3.dp))
                     Text(
                         text = strings.addEventShort,
                         color = tokens.lakeTana,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                 }
+                TextButton(onClick = onAttachNote) {
+                    Icon(
+                        imageVector = Icons.Default.Description,
+                        contentDescription = null,
+                        tint = tokens.highlandGreen,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        text = strings.attachNoteShort,
+                        color = tokens.highlandGreen,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+                TextButton(onClick = onOpenPlanner) {
+                    Icon(
+                        imageVector = Icons.Default.MenuBook,
+                        contentDescription = null,
+                        tint = tokens.warmGoldText,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        text = strings.openDayPlannerCta,
+                        color = tokens.warmGoldText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
                 TextButton(onClick = onDismiss) {
                     Text(
                         text = strings.close,
                         color = tokens.textMuted,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }

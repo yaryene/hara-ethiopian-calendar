@@ -55,11 +55,15 @@ import com.haracalendar.theme.HaraPalette
 import com.haracalendar.theme.HaraRadius
 import com.haracalendar.theme.HaraTheme
 import com.haracalendar.ui.AboutScreen
+import com.haracalendar.ui.AnniversariesScreen
+import com.haracalendar.ui.BirthdaysScreen
 import com.haracalendar.ui.ConverterScreen
 import com.haracalendar.ui.HaraDrawerSheet
 import com.haracalendar.ui.HomeScreen
 import com.haracalendar.ui.LicenseScreen
 import com.haracalendar.ui.NationalDaysScreen
+import com.haracalendar.ui.PlannerJournalScreen
+import com.haracalendar.ui.ProductivityScreen
 import com.haracalendar.ui.SettingsScreen
 import com.haracalendar.ui.UsageHelpDialog
 import com.haracalendar.ui.UserEventsScreen
@@ -80,7 +84,12 @@ fun HaraCalendarRoot(
     val strings = remember(settings.language) { HaraLocalization.forLanguage(settings.language) }
 
     CompositionLocalProvider(LocalHaraStrings provides strings) {
-        HaraCalendarTheme(themeMode = settings.themeMode) {
+        HaraCalendarTheme(
+            themeMode = settings.themeMode,
+            themePreset = settings.themePreset,
+            customPrimaryArgb = settings.customPrimaryArgb,
+            customAccentArgb = settings.customAccentArgb
+        ) {
             val todayGc = remember { currentLocalGcDate() }
             val todayEt = remember(todayGc) { CalendarCore.gcToEc(todayGc) }
 
@@ -93,7 +102,16 @@ fun HaraCalendarRoot(
             var gcViewMonth1 by remember { mutableIntStateOf(todayGc.month1) }
             var gcViewYear by remember { mutableIntStateOf(todayGc.year) }
             var eventTargetDate by remember { mutableStateOf(todayEt) }
+            var plannerTargetDate by remember { mutableStateOf(todayEt) }
+            var plannerInitialTab by remember { mutableIntStateOf(0) }
             var allEvents by remember { mutableStateOf(deps.events.getAllEvents()) }
+            var todos by remember { mutableStateOf(deps.productivity.getTodos()) }
+            var habits by remember { mutableStateOf(deps.productivity.getHabits()) }
+            var plannerBlocks by remember { mutableStateOf(deps.productivity.getAllPlannerBlocks()) }
+            var journalEntries by remember { mutableStateOf(deps.productivity.getJournalEntries()) }
+            var dateNotes by remember { mutableStateOf(deps.productivity.getDateNotes()) }
+            var birthdays by remember { mutableStateOf(deps.productivity.getBirthdays()) }
+            var anniversaries by remember { mutableStateOf(deps.productivity.getAnniversaries()) }
             var showUsageHelp by remember { mutableStateOf(false) }
 
             val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -112,6 +130,17 @@ fun HaraCalendarRoot(
 
             fun refreshEvents() {
                 allEvents = deps.events.getAllEvents()
+                deps.actions.notifyWidgetsUpdated()
+            }
+
+            fun refreshProductivity() {
+                todos = deps.productivity.getTodos()
+                habits = deps.productivity.getHabits()
+                plannerBlocks = deps.productivity.getAllPlannerBlocks()
+                journalEntries = deps.productivity.getJournalEntries()
+                dateNotes = deps.productivity.getDateNotes()
+                birthdays = deps.productivity.getBirthdays()
+                anniversaries = deps.productivity.getAnniversaries()
                 deps.actions.notifyWidgetsUpdated()
             }
 
@@ -200,6 +229,11 @@ fun HaraCalendarRoot(
                                 todayGc = todayGc,
                                 settings = settings,
                                 allEvents = allEvents,
+                                todos = todos,
+                                habits = habits,
+                                dateNotes = dateNotes,
+                                birthdays = birthdays,
+                                anniversaries = anniversaries,
                                 onOpenDrawer = openDrawer,
                                 onShiftMonth = { delta ->
                                     if (settings.calendarSystem == CalendarSystem.ETHIOPIAN) {
@@ -235,6 +269,32 @@ fun HaraCalendarRoot(
                                     }
                                     currentScreen = AppScreen.USER_EVENTS
                                 },
+                                onOpenProductivity = { currentScreen = AppScreen.PRODUCTIVITY },
+                                onOpenPlannerForDate = { target ->
+                                    plannerTargetDate = target
+                                    plannerInitialTab = 0
+                                    currentScreen = AppScreen.PLANNER_JOURNAL
+                                },
+                                onOpenNotesForDate = { target ->
+                                    plannerTargetDate = target
+                                    plannerInitialTab = 2
+                                    currentScreen = AppScreen.PLANNER_JOURNAL
+                                },
+                                onAddDateNote = { note ->
+                                    deps.productivity.insertDateNote(note)
+                                    refreshProductivity()
+                                },
+                                onUpdateDateNote = { note ->
+                                    deps.productivity.updateDateNote(note)
+                                    refreshProductivity()
+                                },
+                                onDeleteDateNote = { id ->
+                                    deps.productivity.deleteDateNote(id)
+                                    refreshProductivity()
+                                },
+                                onOpenBirthdays = { currentScreen = AppScreen.BIRTHDAYS },
+                                onOpenAnniversaries = { currentScreen = AppScreen.ANNIVERSARIES },
+                                onShowMessage = ::showFeedback,
                                 onDrawerSoundCue = {
                                     if (settings.soundEffectEnabled) deps.sound.playDrawerCue()
                                 }
@@ -278,6 +338,7 @@ fun HaraCalendarRoot(
 
                             AppScreen.USER_EVENTS -> UserEventsScreen(
                                 preselectedDate = eventTargetDate,
+                                todayEt = todayEt,
                                 allEvents = allEvents,
                                 settings = settings,
                                 onOpenDrawer = openDrawer,
@@ -299,6 +360,150 @@ fun HaraCalendarRoot(
                                     deps.reminders.cancelEvent(id)
                                     deps.events.deleteEvent(id)
                                     refreshEvents()
+                                },
+                                onShowMessage = ::showFeedback
+                            )
+
+                            AppScreen.PRODUCTIVITY -> ProductivityScreen(
+                                todayEt = todayEt,
+                                todayGc = todayGc,
+                                settings = settings,
+                                todos = todos,
+                                habits = habits,
+                                plannerBlocks = plannerBlocks,
+                                journalEntries = journalEntries,
+                                onOpenDrawer = openDrawer,
+                                onChangeCalendarSystem = ::switchCalendarSystem,
+                                onAddTodo = { todo ->
+                                    deps.productivity.insertTodo(todo)
+                                    refreshProductivity()
+                                },
+                                onUpdateTodo = { todo ->
+                                    deps.productivity.updateTodo(todo)
+                                    refreshProductivity()
+                                },
+                                onDeleteTodo = { id ->
+                                    deps.productivity.deleteTodo(id)
+                                    refreshProductivity()
+                                },
+                                onClearCompletedTodos = {
+                                    deps.productivity.clearCompletedTodos()
+                                    refreshProductivity()
+                                },
+                                onAddHabit = { habit ->
+                                    deps.productivity.insertHabit(habit)
+                                    refreshProductivity()
+                                },
+                                onUpdateHabit = { habit ->
+                                    deps.productivity.updateHabit(habit)
+                                    refreshProductivity()
+                                },
+                                onToggleHabitCheckIn = { habitId, jdn ->
+                                    deps.productivity.toggleHabitCheckIn(habitId, jdn)
+                                    refreshProductivity()
+                                },
+                                onDeleteHabit = { id ->
+                                    deps.productivity.deleteHabit(id)
+                                    refreshProductivity()
+                                },
+                                onShowMessage = ::showFeedback
+                            )
+
+                            AppScreen.PLANNER_JOURNAL -> PlannerJournalScreen(
+                                todayEt = todayEt,
+                                initialDate = plannerTargetDate,
+                                initialTab = plannerInitialTab,
+                                settings = settings,
+                                plannerBlocks = plannerBlocks,
+                                journalEntries = journalEntries,
+                                dateNotes = dateNotes,
+                                allEvents = allEvents,
+                                todos = todos,
+                                onOpenDrawer = openDrawer,
+                                onChangeCalendarSystem = ::switchCalendarSystem,
+                                onAddBlock = { block ->
+                                    deps.productivity.insertPlannerBlock(block)
+                                    refreshProductivity()
+                                },
+                                onUpdateBlock = { block ->
+                                    deps.productivity.updatePlannerBlock(block)
+                                    refreshProductivity()
+                                },
+                                onDeleteBlock = { id ->
+                                    deps.productivity.deletePlannerBlock(id)
+                                    refreshProductivity()
+                                },
+                                onUpsertJournal = { entry ->
+                                    deps.productivity.upsertJournalEntry(entry)
+                                    refreshProductivity()
+                                },
+                                onDeleteJournal = { jdn ->
+                                    deps.productivity.deleteJournalEntry(jdn)
+                                    refreshProductivity()
+                                },
+                                onAddDateNote = { note ->
+                                    deps.productivity.insertDateNote(note)
+                                    refreshProductivity()
+                                },
+                                onUpdateDateNote = { note ->
+                                    deps.productivity.updateDateNote(note)
+                                    refreshProductivity()
+                                },
+                                onDeleteDateNote = { id ->
+                                    deps.productivity.deleteDateNote(id)
+                                    refreshProductivity()
+                                },
+                                onShowMessage = ::showFeedback
+                            )
+
+                            AppScreen.BIRTHDAYS -> BirthdaysScreen(
+                                todayEt = todayEt,
+                                birthdays = birthdays,
+                                settings = settings,
+                                onOpenDrawer = openDrawer,
+                                onChangeCalendarSystem = ::switchCalendarSystem,
+                                onAddBirthday = { b ->
+                                    val newId = deps.productivity.insertBirthday(b)
+                                    val saved = b.copy(id = newId)
+                                    if (saved.notifyMe) deps.reminders.scheduleBirthday(saved)
+                                    refreshProductivity()
+                                },
+                                onUpdateBirthday = { b ->
+                                    deps.productivity.updateBirthday(b)
+                                    deps.reminders.cancelBirthday(b.id)
+                                    if (b.notifyMe) deps.reminders.scheduleBirthday(b)
+                                    refreshProductivity()
+                                },
+                                onDeleteBirthday = { id ->
+                                    deps.reminders.cancelBirthday(id)
+                                    deps.productivity.deleteBirthday(id)
+                                    refreshProductivity()
+                                },
+                                onShowMessage = ::showFeedback
+                            )
+
+                            AppScreen.ANNIVERSARIES -> AnniversariesScreen(
+                                todayEt = todayEt,
+                                anniversaries = anniversaries,
+                                settings = settings,
+                                onOpenDrawer = openDrawer,
+                                onChangeCalendarSystem = ::switchCalendarSystem,
+                                onAddAnniversary = { a ->
+                                    val newId = deps.productivity.insertAnniversary(a)
+                                    val saved = a.copy(id = newId)
+                                    if (saved.notifyMe) deps.reminders.scheduleAnniversary(saved)
+                                    refreshProductivity()
+                                },
+                                onUpdateAnniversary = { a ->
+                                    deps.productivity.updateAnniversary(a)
+                                    deps.reminders.cancelAnniversary(a.id)
+                                    if (a.notifyMe) deps.reminders.scheduleAnniversary(a)
+                                    refreshProductivity()
+                                },
+                                onDeleteAnniversary = { id ->
+                                    deps.reminders.cancelAnniversary(id)
+                                    deps.productivity.deleteAnniversary(id)
+                                    refreshProductivity()
                                 },
                                 onShowMessage = ::showFeedback
                             )

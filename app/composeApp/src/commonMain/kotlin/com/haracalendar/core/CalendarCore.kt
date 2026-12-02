@@ -1,6 +1,8 @@
 package com.haracalendar.core
 
+import com.haracalendar.model.AnniversaryEntry
 import com.haracalendar.model.AppLanguage
+import com.haracalendar.model.BirthdayEntry
 import com.haracalendar.model.CalendarCell
 import com.haracalendar.model.CalendarSystem
 import com.haracalendar.model.DateLookupDetails
@@ -472,7 +474,10 @@ object CalendarCore {
         month0: Int,
         etYear: Int,
         todayEt: EtDate,
-        userEvents: List<UserEvent> = emptyList()
+        userEvents: List<UserEvent> = emptyList(),
+        dateNoteJdns: Set<Int> = emptySet(),
+        birthdays: List<BirthdayEntry> = emptyList(),
+        anniversaries: List<AnniversaryEntry> = emptyList()
     ): List<CalendarCell> {
         val firstJdn = etToJdn(1, month0, etYear)
         val startOffset = weekdayMon0FromJdn(firstJdn) // 0=Mon..6=Sun
@@ -495,6 +500,8 @@ object CalendarCore {
                 ev.month0 == et.month0 && ev.day == et.day &&
                     (!ev.notifyThisYearOnly || ev.year == et.year)
             }
+            val hasBirthdayOnCell = birthdays.any { BirthdayCore.isBirthdayOnDate(it, et, gc) }
+            val hasAnniversaryOnCell = anniversaries.any { AnniversaryCore.isAnniversaryOnDate(it, et, gc) }
             cells.add(
                 CalendarCell(
                     etDate = et,
@@ -503,7 +510,10 @@ object CalendarCore {
                     isToday = isToday,
                     isSunday = isSunday,
                     holidayTitles = holidaysOnDay,
-                    hasUserEvent = hasEvent
+                    hasUserEvent = hasEvent,
+                    hasDateNote = cellJdn in dateNoteJdns,
+                    hasBirthday = hasBirthdayOnCell,
+                    hasAnniversary = hasAnniversaryOnCell
                 )
             )
         }
@@ -557,7 +567,10 @@ object CalendarCore {
         month1: Int,
         gcYear: Int,
         todayGc: GcDate,
-        userEvents: List<UserEvent> = emptyList()
+        userEvents: List<UserEvent> = emptyList(),
+        dateNoteJdns: Set<Int> = emptySet(),
+        birthdays: List<BirthdayEntry> = emptyList(),
+        anniversaries: List<AnniversaryEntry> = emptyList()
     ): List<CalendarCell> {
         val firstJdn = gcToJdn(1, month1, gcYear)
         val startOffset = weekdayMon0FromJdn(firstJdn) // 0=Mon..6=Sun
@@ -581,6 +594,8 @@ object CalendarCore {
                 ev.month0 == et.month0 && ev.day == et.day &&
                     (!ev.notifyThisYearOnly || ev.year == et.year)
             }
+            val hasBirthdayOnCell = birthdays.any { BirthdayCore.isBirthdayOnDate(it, et, gc) }
+            val hasAnniversaryOnCell = anniversaries.any { AnniversaryCore.isAnniversaryOnDate(it, et, gc) }
             cells.add(
                 CalendarCell(
                     etDate = et,
@@ -589,7 +604,10 @@ object CalendarCore {
                     isToday = isToday,
                     isSunday = isSunday,
                     holidayTitles = holidaysOnDay,
-                    hasUserEvent = hasEvent
+                    hasUserEvent = hasEvent,
+                    hasDateNote = cellJdn in dateNoteJdns,
+                    hasBirthday = hasBirthdayOnCell,
+                    hasAnniversary = hasAnniversaryOnCell
                 )
             )
         }

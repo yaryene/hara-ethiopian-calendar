@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -39,6 +42,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Tab
@@ -63,11 +67,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haracalendar.core.CalendarCore
+import com.haracalendar.core.NaturalLanguageEventParser
+import com.haracalendar.core.ParsedNaturalEvent
+import com.haracalendar.core.SmartReminderEngine
 import com.haracalendar.localization.HaraStrings
 import com.haracalendar.model.AppLanguage
 import com.haracalendar.model.AppSettings
 import com.haracalendar.model.CalendarSystem
 import com.haracalendar.model.EtDate
+import com.haracalendar.model.EventImportance
 import com.haracalendar.model.TimeMagnitude
 import com.haracalendar.model.UserEvent
 import com.haracalendar.platform.isPastEthiopianDateTime
@@ -78,12 +86,14 @@ import com.haracalendar.theme.HaraTheme
 import com.haracalendar.ui.components.HaraCalendarSystemPill
 import com.haracalendar.ui.components.HaraCard
 import com.haracalendar.ui.components.HaraEmptyState
+import com.haracalendar.ui.components.HaraFilterPill
 import com.haracalendar.ui.components.HaraStatusPill
 import com.haracalendar.ui.components.HaraTopBar
 
 @Composable
 fun UserEventsScreen(
     preselectedDate: EtDate,
+    todayEt: EtDate = preselectedDate,
     allEvents: List<UserEvent>,
     settings: AppSettings,
     onOpenDrawer: () -> Unit,
@@ -109,9 +119,24 @@ fun UserEventsScreen(
     var magnitude by remember { mutableStateOf(TimeMagnitude.MORNING) }
     var notifyMe by remember { mutableStateOf(true) }
     var thisYearOnly by remember { mutableStateOf(false) }
+    var importance by remember { mutableStateOf(EventImportance.NORMAL) }
+    var reminderOffsets by remember { mutableStateOf(EventImportance.NORMAL.defaultOffsetsMinutes) }
 
     var searchQuery by remember { mutableStateOf("") }
+    var smartInput by remember { mutableStateOf("") }
     var eventPendingDelete by remember { mutableStateOf<UserEvent?>(null) }
+
+    val parsedSmartEvent = remember(smartInput, todayEt, settings.calendarSystem) {
+        NaturalLanguageEventParser.parse(
+            rawInput = smartInput,
+            todayEt = todayEt,
+            activeSystem = settings.calendarSystem
+        )
+    }
+
+    val smartRecommendation = remember(name, place) {
+        SmartReminderEngine.recommend(name, place)
+    }
 
     LaunchedEffect(preselectedDate) {
         etDate = preselectedDate
@@ -127,6 +152,8 @@ fun UserEventsScreen(
         magnitude = TimeMagnitude.MORNING
         notifyMe = true
         thisYearOnly = false
+        importance = EventImportance.NORMAL
+        reminderOffsets = EventImportance.NORMAL.defaultOffsetsMinutes
     }
 
     val gcDate = remember(etDate) { CalendarCore.ecToGc(etDate) }
@@ -206,6 +233,48 @@ fun UserEventsScreen(
                     .padding(HaraSpacing.lg),
                 verticalArrangement = Arrangement.spacedBy(HaraSpacing.md)
             ) {
+                if (editingId == null) {
+                    SmartNaturalEventCard(
+                        smartInput = smartInput,
+                        parsed = parsedSmartEvent,
+                        settings = settings,
+                        onInputChange = { smartInput = it },
+                        onFillForm = { parsed ->
+                            val rec = SmartReminderEngine.recommend(parsed.title, parsed.place)
+                            name = parsed.title
+                            place = parsed.place
+                            etDate = parsed.etDate
+                            hour12 = parsed.hour12
+                            minute = parsed.minute
+                            magnitude = parsed.magnitude
+                            notifyMe = parsed.notifyMe
+                            thisYearOnly = true
+                            importance = rec.importance
+                            reminderOffsets = rec.recommendedOffsetsMinutes
+                            smartInput = ""
+                        },
+                        onQuickSave = { parsed ->
+                            val candidate = parsed.toUserEvent()
+                            val h24 = CalendarCore.to24Hour(candidate.hour, candidate.magnitude)
+                            if (candidate.notifyMe && isPastEthiopianDateTime(
+                                    day = candidate.day,
+                                    month0 = candidate.month0,
+                                    etYear = candidate.year,
+                                    hour24 = h24,
+                                    minute = candidate.minute
+                                )
+                            ) {
+                                onShowMessage(strings.msgPastDate)
+                            } else {
+                                onSaveEvent(candidate)
+                                etDate = parsed.etDate
+                                smartInput = ""
+                                onShowMessage(strings.msgSaved)
+                            }
+                        }
+                    )
+                }
+
                 HaraCard(contentPadding = HaraSpacing.md) {
                     OutlinedTextField(
                         value = name,
@@ -480,6 +549,34 @@ fun UserEventsScreen(
                             Text(strings.thisYearOnlyLabel, color = tokens.textPrimary, fontSize = 12.sp)
                         }
                     }
+
+                    Spacer(Modifier.height(HaraSpacing.sm))
+                    SmartReminderSelectorSection(
+                        titleText = name,
+                        placeText = place,
+                        notifyMe = notifyMe,
+                        importance = importance,
+                        reminderOffsets = reminderOffsets,
+                        recommendation = smartRecommendation,
+                        language = settings.language,
+                        onImportanceSelected = { imp ->
+                            importance = imp
+                            reminderOffsets = imp.defaultOffsetsMinutes
+                        },
+                        onApplyRecommendation = { rec ->
+                            importance = rec.importance
+                            reminderOffsets = rec.recommendedOffsetsMinutes
+                            notifyMe = true
+                        },
+                        onToggleOffset = { offset ->
+                            val next = if (offset in reminderOffsets) {
+                                reminderOffsets - offset
+                            } else {
+                                (reminderOffsets + offset).distinct().sortedDescending()
+                            }
+                            reminderOffsets = next.ifEmpty { listOf(0) }
+                        }
+                    )
                 }
 
                 // Action Bar: Home | Reset | Save
@@ -519,7 +616,9 @@ fun UserEventsScreen(
                                     magnitude = magnitude,
                                     notifyMe = notifyMe,
                                     notifyThisYearOnly = thisYearOnly,
-                                    notified = false
+                                    notified = false,
+                                    importance = importance,
+                                    reminderOffsetsMinutes = reminderOffsets
                                 )
                                 if (editingId == null) {
                                     onSaveEvent(item)
@@ -570,6 +669,8 @@ fun UserEventsScreen(
                                 magnitude = ev.magnitude
                                 notifyMe = ev.notifyMe
                                 thisYearOnly = ev.notifyThisYearOnly
+                                importance = ev.importance
+                                reminderOffsets = ev.reminderOffsetsMinutes
                             },
                             onDelete = { eventPendingDelete = ev }
                         )
@@ -640,6 +741,8 @@ fun UserEventsScreen(
                                     magnitude = ev.magnitude
                                     notifyMe = ev.notifyMe
                                     thisYearOnly = ev.notifyThisYearOnly
+                                    importance = ev.importance
+                                    reminderOffsets = ev.reminderOffsetsMinutes
                                     selectedTab = 0
                                 },
                                 onDelete = { eventPendingDelete = ev }
@@ -798,17 +901,324 @@ private fun EventRowCard(
                     fontSize = 12.sp
                 )
                 Spacer(Modifier.height(4.dp))
-                HaraStatusPill(
-                    text = if (event.notifyThisYearOnly) strings.oneTimeBadge else strings.recurringBadge,
-                    containerColor = tokens.lakeTanaContainer,
-                    contentColor = tokens.lakeTana
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HaraStatusPill(
+                        text = if (event.notifyThisYearOnly) strings.oneTimeBadge else strings.recurringBadge,
+                        containerColor = tokens.lakeTanaContainer,
+                        contentColor = tokens.lakeTana
+                    )
+                    val impLabel = if (language == AppLanguage.AMHARIC) {
+                        event.importance.amharicLabel
+                    } else {
+                        event.importance.englishLabel
+                    }
+                    val impColor = when (event.importance) {
+                        EventImportance.CRITICAL -> tokens.error
+                        EventImportance.HIGH -> tokens.warmGoldText
+                        EventImportance.NORMAL -> tokens.highlandGreen
+                        EventImportance.LOW -> tokens.textMuted
+                    }
+                    HaraStatusPill(
+                        text = impLabel,
+                        containerColor = impColor.copy(alpha = 0.14f),
+                        contentColor = impColor
+                    )
+                }
+                if (event.notifyMe) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "🔔 ${SmartReminderEngine.formatOffsetsSummary(event.reminderOffsetsMinutes, language)}",
+                        color = tokens.warmGoldText,
+                        fontSize = 11.sp
+                    )
+                }
             }
             IconButton(onClick = onEdit) {
                 Icon(Icons.Default.Edit, contentDescription = strings.edit, tint = tokens.lakeTana)
             }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Default.Delete, contentDescription = strings.delete, tint = tokens.error)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SmartNaturalEventCard(
+    smartInput: String,
+    parsed: ParsedNaturalEvent?,
+    settings: AppSettings,
+    onInputChange: (String) -> Unit,
+    onFillForm: (ParsedNaturalEvent) -> Unit,
+    onQuickSave: (ParsedNaturalEvent) -> Unit
+) {
+    val tokens = HaraTheme.tokens
+    val strings = HaraStrings.current
+
+    HaraCard(
+        elevated = true,
+        accentBorder = tokens.warmGold.copy(alpha = 0.55f),
+        contentPadding = HaraSpacing.md
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Default.AutoAwesome,
+                contentDescription = null,
+                tint = tokens.warmGoldText,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = strings.smartEventTitle,
+                color = tokens.warmGoldText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(Modifier.height(HaraSpacing.sm))
+
+        OutlinedTextField(
+            value = smartInput,
+            onValueChange = onInputChange,
+            placeholder = {
+                Text(
+                    text = strings.smartEventHint,
+                    color = tokens.textMuted,
+                    fontSize = 12.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            trailingIcon = {
+                if (smartInput.isNotEmpty()) {
+                    IconButton(onClick = { onInputChange("") }) {
+                        Icon(Icons.Default.Close, contentDescription = strings.reset, tint = tokens.textMuted)
+                    }
+                }
+            },
+            maxLines = 3,
+            shape = RoundedCornerShape(HaraRadius.md),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = tokens.warmGold,
+                unfocusedBorderColor = tokens.border,
+                focusedTextColor = tokens.textPrimary,
+                unfocusedTextColor = tokens.textPrimary
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (parsed != null) {
+            val minStr = parsed.minute.toString().padStart(2, '0')
+            val periodLabel = if (settings.language == AppLanguage.AMHARIC) {
+                parsed.magnitude.amharicLabel
+            } else {
+                parsed.magnitude.englishLabel
+            }
+            val stdHour = when {
+                parsed.hour24 == 0 -> 12
+                parsed.hour24 > 12 -> parsed.hour24 - 12
+                else -> parsed.hour24
+            }
+            val amPm = if (parsed.hour24 >= 12) "PM" else "AM"
+            val etStr = CalendarCore.formatEtLocalized(parsed.etDate, settings.language, settings.useGeezInApp)
+            val gcStr = CalendarCore.formatGcLocalized(parsed.gcDate, settings.language)
+
+            Spacer(Modifier.height(HaraSpacing.sm))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(HaraRadius.md))
+                    .background(tokens.surface)
+                    .border(1.dp, tokens.border, RoundedCornerShape(HaraRadius.md))
+                    .padding(HaraSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = parsed.title,
+                    color = tokens.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "$etStr • $gcStr",
+                    color = tokens.lakeTana,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    HaraStatusPill(
+                        text = "${parsed.hour12}:$minStr $periodLabel ($stdHour:$minStr $amPm)",
+                        containerColor = tokens.warmGoldContainer,
+                        contentColor = tokens.warmGoldText
+                    )
+                    if (parsed.place.isNotBlank()) {
+                        HaraStatusPill(
+                            text = parsed.place,
+                            containerColor = tokens.lakeTanaContainer,
+                            contentColor = tokens.lakeTana
+                        )
+                    }
+                    if (parsed.notifyMe) {
+                        val rec = SmartReminderEngine.recommend(parsed.title, parsed.place)
+                        val recSummary = SmartReminderEngine.formatOffsetsSummary(
+                            rec.recommendedOffsetsMinutes,
+                            settings.language
+                        )
+                        HaraStatusPill(
+                            text = "🔔 ${rec.importance.let { if (settings.language == AppLanguage.AMHARIC) it.amharicLabel else it.englishLabel }} ($recSummary)",
+                            containerColor = tokens.highlandGreenContainer,
+                            contentColor = tokens.highlandGreen
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { onFillForm(parsed) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(HaraRadius.md)
+                    ) {
+                        Text(
+                            text = strings.smartEventFillForm,
+                            color = tokens.lakeTana,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Button(
+                        onClick = { onQuickSave(parsed) },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = tokens.warmGold,
+                            contentColor = tokens.onWarmGold
+                        ),
+                        shape = RoundedCornerShape(HaraRadius.md)
+                    ) {
+                        Text(
+                            text = strings.smartEventQuickSave,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SmartReminderSelectorSection(
+    titleText: String,
+    placeText: String,
+    notifyMe: Boolean,
+    importance: EventImportance,
+    reminderOffsets: List<Int>,
+    recommendation: com.haracalendar.core.ReminderRecommendation,
+    language: AppLanguage,
+    onImportanceSelected: (EventImportance) -> Unit,
+    onApplyRecommendation: (com.haracalendar.core.ReminderRecommendation) -> Unit,
+    onToggleOffset: (Int) -> Unit
+) {
+    val tokens = HaraTheme.tokens
+    val strings = HaraStrings.current
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = strings.eventImportanceLabel,
+            color = tokens.textSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            EventImportance.entries.forEach { level ->
+                val label = if (language == AppLanguage.AMHARIC) level.amharicLabel else level.englishLabel
+                HaraFilterPill(
+                    label = label,
+                    selected = importance == level,
+                    onClick = { onImportanceSelected(level) }
+                )
+            }
+        }
+
+        if (titleText.isNotBlank() || placeText.isNotBlank()) {
+            val matchesRec = importance == recommendation.importance &&
+                reminderOffsets.toSet() == recommendation.recommendedOffsetsMinutes.toSet()
+            val reason = if (language == AppLanguage.AMHARIC) {
+                recommendation.reasonAmharic
+            } else {
+                recommendation.reasonEnglish
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(HaraRadius.md))
+                    .background(tokens.warmGoldContainer)
+                    .border(1.dp, tokens.warmGold.copy(alpha = 0.45f), RoundedCornerShape(HaraRadius.md))
+                    .padding(HaraSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "💡 ${strings.smartRecommendationTitle}",
+                        color = tokens.warmGoldText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (!matchesRec) {
+                        TextButton(
+                            onClick = { onApplyRecommendation(recommendation) }
+                        ) {
+                            Text(
+                                text = strings.applyRecommendationCta,
+                                color = tokens.lakeTana,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = reason,
+                    color = tokens.textSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
+            }
+        }
+
+        if (notifyMe) {
+            Text(
+                text = strings.reminderLeadTimesLabel,
+                color = tokens.textSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                SmartReminderEngine.AVAILABLE_OFFSET_OPTIONS.forEach { offsetMin ->
+                    HaraFilterPill(
+                        label = SmartReminderEngine.formatOffsetLabel(offsetMin, language),
+                        selected = offsetMin in reminderOffsets,
+                        onClick = { onToggleOffset(offsetMin) }
+                    )
+                }
             }
         }
     }

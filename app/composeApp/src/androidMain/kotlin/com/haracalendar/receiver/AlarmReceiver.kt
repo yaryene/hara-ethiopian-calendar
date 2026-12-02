@@ -10,11 +10,13 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.haracalendar.MainActivity
 import com.haracalendar.platform.AndroidEventRepository
+import com.haracalendar.platform.AndroidProductivityRepository
 import com.haracalendar.platform.AndroidReminderScheduler
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val eventId = intent.getLongExtra(EXTRA_EVENT_ID, -1L)
+        val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, eventId.toInt()).coerceAtLeast(1)
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "ሓራ ቀን መቁጠሪያ ማስታወሻ"
         val message = intent.getStringExtra(EXTRA_MESSAGE) ?: ""
 
@@ -36,11 +38,11 @@ class AlarmReceiver : BroadcastReceiver() {
 
         val tapIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(MainActivity.EXTRA_OPEN_EVENTS, true)
+            putExtra(MainActivity.EXTRA_OPEN_EVENTS, eventId > 0L)
         }
         val pi = PendingIntent.getActivity(
             context,
-            eventId.toInt(),
+            notificationId,
             tapIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -54,12 +56,13 @@ class AlarmReceiver : BroadcastReceiver() {
             .setContentIntent(pi)
             .build()
 
-        nm.notify(eventId.toInt().coerceAtLeast(1), notification)
+        nm.notify(notificationId, notification)
     }
 
     companion object {
         const val CHANNEL_ID = "hara_reminders"
         const val EXTRA_EVENT_ID = "event_id"
+        const val EXTRA_NOTIFICATION_ID = "notification_id"
         const val EXTRA_TITLE = "title"
         const val EXTRA_MESSAGE = "message"
     }
@@ -69,7 +72,11 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             val events = AndroidEventRepository(context).getAllEvents()
-            AndroidReminderScheduler(context).rescheduleAllPending(events)
+            val prodRepo = AndroidProductivityRepository(context)
+            val scheduler = AndroidReminderScheduler(context)
+            scheduler.rescheduleAllPending(events)
+            scheduler.rescheduleAllBirthdays(prodRepo.getBirthdays())
+            scheduler.rescheduleAllAnniversaries(prodRepo.getAnniversaries())
         }
     }
 }

@@ -15,7 +15,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.haracalendar.model.AppSettings
 import com.haracalendar.model.AppThemeMode
+import com.haracalendar.model.AppThemePreset
 import haracalendar.composeapp.generated.resources.Res
 import haracalendar.composeapp.generated.resources.image_1
 import haracalendar.composeapp.generated.resources.image_10
@@ -224,6 +226,9 @@ private val HaraTypography = Typography(
 @Composable
 fun HaraCalendarTheme(
     themeMode: AppThemeMode = AppThemeMode.DARK,
+    themePreset: AppThemePreset = AppThemePreset.ABBAY_GOLD,
+    customPrimaryArgb: Long = AppThemePreset.ABBAY_GOLD.primaryArgb,
+    customAccentArgb: Long = AppThemePreset.ABBAY_GOLD.accentArgb,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -232,7 +237,12 @@ fun HaraCalendarTheme(
         AppThemeMode.LIGHT -> false
         AppThemeMode.SYSTEM -> systemDark
     }
-    val tokens = if (useDark) DarkHaraTokens else LightHaraTokens
+    val tokens = buildHaraTokens(
+        useDark = useDark,
+        themePreset = themePreset,
+        customPrimaryArgb = customPrimaryArgb,
+        customAccentArgb = customAccentArgb
+    )
 
     val materialScheme = if (useDark) {
         darkColorScheme(
@@ -282,6 +292,142 @@ fun HaraCalendarTheme(
             typography = HaraTypography,
             content = content
         )
+    }
+}
+
+object HaraSwatches {
+    val primarySwatches = listOf(
+        0xFF143A6BL, // Abbay Blue
+        0xFF1B5B40L, // Simien Emerald
+        0xFF7D2B22L, // Lalibela Terracotta
+        0xFF0E5470L, // Lake Tana Azure
+        0xFF3A2563L, // Axum Royal Indigo
+        0xFF5D3A1AL, // Kaffa Coffee
+        0xFF1F4E5FL, // Deep Teal
+        0xFF6B2D5CL  // Harar Plum
+    )
+
+    val accentSwatches = listOf(
+        0xFFF4BE4AL, // Warm Heritage Gold
+        0xFFE29D22L, // Sunset Amber
+        0xFF52B788L, // Highland Mint
+        0xFF47C5DFL, // Lake Turquoise
+        0xFFE97451L, // Coral Saffron
+        0xFFD488E3L, // Lavender Glow
+        0xFFE57368L, // Terracotta Rose
+        0xFFA3D95BL  // Lime Meadow
+    )
+}
+
+fun buildHaraTokens(
+    useDark: Boolean,
+    themePreset: AppThemePreset = AppThemePreset.ABBAY_GOLD,
+    customPrimaryArgb: Long = AppThemePreset.ABBAY_GOLD.primaryArgb,
+    customAccentArgb: Long = AppThemePreset.ABBAY_GOLD.accentArgb
+): HaraThemeTokens {
+    if (themePreset == AppThemePreset.ABBAY_GOLD) {
+        return if (useDark) DarkHaraTokens else LightHaraTokens
+    }
+
+    val primary = if (themePreset == AppThemePreset.CUSTOM) {
+        Color(customPrimaryArgb)
+    } else {
+        Color(themePreset.primaryArgb)
+    }
+    val accent = if (themePreset == AppThemePreset.CUSTOM) {
+        Color(customAccentArgb)
+    } else {
+        Color(themePreset.accentArgb)
+    }
+    val secondary = if (themePreset == AppThemePreset.CUSTOM) {
+        blendColors(primary, accent, 0.35f)
+    } else {
+        Color(themePreset.secondaryArgb)
+    }
+
+    val onPrimary = if (isColorLight(primary)) HaraPalette.Charcoal950 else HaraPalette.SoftIvory50
+    val onAccent = if (isColorLight(accent)) HaraPalette.Charcoal950 else HaraPalette.SoftIvory50
+
+    return if (useDark) {
+        val accentText = if (isColorLight(accent)) accent else blendColors(accent, Color.White, 0.25f)
+        val secondaryBright = blendColors(secondary, Color.White, 0.22f)
+        DarkHaraTokens.copy(
+            canvas = blendColors(HaraPalette.Charcoal950, primary, 0.14f),
+            surface = blendColors(HaraPalette.Charcoal900, primary, 0.18f),
+            surfaceElevated = blendColors(HaraPalette.Charcoal800, primary, 0.24f),
+            surfaceVariant = blendColors(HaraPalette.Charcoal700, primary, 0.24f),
+            border = blendColors(HaraPalette.Charcoal700, primary, 0.35f),
+            borderAccent = accent.copy(alpha = 0.50f),
+            abbayBlue = primary,
+            onAbbayBlue = onPrimary,
+            lakeTana = secondaryBright,
+            lakeTanaContainer = blendColors(HaraPalette.Charcoal900, secondary, 0.28f),
+            warmGold = accent,
+            warmGoldText = accentText,
+            onWarmGold = onAccent,
+            warmGoldContainer = accent.copy(alpha = 0.18f),
+            todayFill = primary.copy(alpha = 0.80f),
+            todayBorder = accent,
+            sundayText = accentText,
+            holidayText = accentText
+        )
+    } else {
+        val accentText = if (isColorLight(accent)) blendColors(accent, HaraPalette.Charcoal950, 0.42f) else accent
+        val secondaryDeep = blendColors(secondary, HaraPalette.Charcoal950, 0.24f)
+        LightHaraTokens.copy(
+            canvas = blendColors(HaraPalette.SoftIvory50, primary, 0.04f),
+            surfaceElevated = blendColors(HaraPalette.SoftIvory100, primary, 0.06f),
+            surfaceVariant = blendColors(HaraPalette.SoftIvory200, primary, 0.08f),
+            border = blendColors(HaraPalette.SoftIvory300, primary, 0.12f),
+            borderAccent = primary.copy(alpha = 0.38f),
+            abbayBlue = primary,
+            onAbbayBlue = onPrimary,
+            lakeTana = secondaryDeep,
+            lakeTanaContainer = blendColors(Color.White, secondary, 0.16f),
+            warmGold = accent,
+            warmGoldText = accentText,
+            onWarmGold = onAccent,
+            warmGoldContainer = blendColors(Color.White, accent, 0.18f),
+            todayFill = primary,
+            todayBorder = accent,
+            sundayText = accentText,
+            holidayText = primary
+        )
+    }
+}
+
+private fun blendColors(a: Color, b: Color, ratioB: Float): Color {
+    val t = ratioB.coerceIn(0f, 1f)
+    return Color(
+        red = a.red + (b.red - a.red) * t,
+        green = a.green + (b.green - a.green) * t,
+        blue = a.blue + (b.blue - a.blue) * t,
+        alpha = a.alpha + (b.alpha - a.alpha) * t
+    )
+}
+
+private fun isColorLight(c: Color): Boolean {
+    val lum = 0.2126f * c.red + 0.7152f * c.green + 0.0722f * c.blue
+    return lum > 0.54f
+}
+
+fun parseHexColorArgb(hex: String): Long? {
+    val clean = hex.trim().removePrefix("#")
+    if (clean.length != 6) return null
+    val rgb = clean.toLongOrNull(16) ?: return null
+    return 0xFF000000L or rgb
+}
+
+fun formatHexColorRgb(argb: Long): String {
+    val rgb = (argb and 0x00FFFFFFL).toInt()
+    return "#" + rgb.toString(16).uppercase().padStart(6, '0')
+}
+
+fun AppSettings.resolvedThemeArgb(): Pair<Long, Long> {
+    return if (themePreset == AppThemePreset.CUSTOM) {
+        customPrimaryArgb to customAccentArgb
+    } else {
+        themePreset.primaryArgb to themePreset.accentArgb
     }
 }
 

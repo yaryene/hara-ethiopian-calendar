@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,19 +24,27 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,14 +59,19 @@ import com.haracalendar.localization.HaraStrings
 import com.haracalendar.model.AppLanguage
 import com.haracalendar.model.AppSettings
 import com.haracalendar.model.AppThemeMode
+import com.haracalendar.model.AppThemePreset
 import com.haracalendar.model.CalendarSystem
 import com.haracalendar.theme.HaraPalette
 import com.haracalendar.theme.HaraRadius
 import com.haracalendar.theme.HaraSpacing
+import com.haracalendar.theme.HaraSwatches
 import com.haracalendar.theme.HaraTheme
+import com.haracalendar.theme.formatHexColorRgb
+import com.haracalendar.theme.parseHexColorArgb
 import com.haracalendar.ui.components.HaraCard
 import com.haracalendar.ui.components.HaraSectionHeader
 import com.haracalendar.ui.components.HaraSegmentedToggle
+import com.haracalendar.ui.components.HaraStatusPill
 import com.haracalendar.ui.components.HaraTopBar
 import com.haracalendar.ui.components.TiletMotifStrip
 import haracalendar.composeapp.generated.resources.Res
@@ -93,7 +108,7 @@ fun SettingsScreen(
                 .padding(HaraSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(HaraSpacing.lg)
         ) {
-            // Appearance
+            // Appearance & Custom Themes
             Column(verticalArrangement = Arrangement.spacedBy(HaraSpacing.xs)) {
                 HaraSectionHeader(title = strings.sectionAppearance)
                 HaraCard {
@@ -113,6 +128,42 @@ fun SettingsScreen(
                         selected = settings.themeMode,
                         onSelect = { onUpdateSettings(settings.copy(themeMode = it)) }
                     )
+
+                    Spacer(Modifier.height(HaraSpacing.md))
+                    HorizontalDivider(color = tokens.border)
+                    Spacer(Modifier.height(HaraSpacing.md))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Palette,
+                            contentDescription = null,
+                            tint = tokens.warmGoldText,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(HaraSpacing.xs))
+                        Text(
+                            text = strings.themePresetLabel,
+                            color = tokens.textPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(Modifier.height(HaraSpacing.sm))
+                    ThemePresetSelector(
+                        settings = settings,
+                        onUpdateSettings = onUpdateSettings
+                    )
+
+                    if (settings.themePreset == AppThemePreset.CUSTOM) {
+                        Spacer(Modifier.height(HaraSpacing.md))
+                        CustomThemeBuilder(
+                            settings = settings,
+                            onUpdateSettings = onUpdateSettings
+                        )
+                    }
+
+                    Spacer(Modifier.height(HaraSpacing.md))
+                    ThemePreviewStrip(label = strings.themePreviewLabel)
                 }
             }
 
@@ -529,4 +580,250 @@ fun UsageHelpDialog(onDismiss: () -> Unit) {
             }
         }
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ThemePresetSelector(
+    settings: AppSettings,
+    onUpdateSettings: (AppSettings) -> Unit
+) {
+    val tokens = HaraTheme.tokens
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        AppThemePreset.entries.forEach { preset ->
+            val selected = settings.themePreset == preset
+            val label = if (settings.language == AppLanguage.AMHARIC) {
+                preset.amharicLabel
+            } else {
+                preset.englishLabel
+            }
+            val dotPrimary = if (preset == AppThemePreset.CUSTOM) Color(settings.customPrimaryArgb) else Color(preset.primaryArgb)
+            val dotAccent = if (preset == AppThemePreset.CUSTOM) Color(settings.customAccentArgb) else Color(preset.accentArgb)
+
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(HaraRadius.md))
+                    .background(if (selected) tokens.abbayBlue.copy(alpha = 0.22f) else tokens.surfaceVariant)
+                    .border(
+                        width = if (selected) 1.5.dp else 1.dp,
+                        color = if (selected) tokens.warmGold else tokens.border,
+                        shape = RoundedCornerShape(HaraRadius.md)
+                    )
+                    .clickable { onUpdateSettings(settings.copy(themePreset = preset)) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(dotPrimary)
+                        .border(1.dp, dotAccent, CircleShape)
+                )
+                Text(
+                    text = label,
+                    color = if (selected) tokens.textPrimary else tokens.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomThemeBuilder(
+    settings: AppSettings,
+    onUpdateSettings: (AppSettings) -> Unit
+) {
+    val tokens = HaraTheme.tokens
+    val strings = HaraStrings.current
+
+    var primaryHexInput by remember(settings.customPrimaryArgb) {
+        mutableStateOf(formatHexColorRgb(settings.customPrimaryArgb))
+    }
+    var accentHexInput by remember(settings.customAccentArgb) {
+        mutableStateOf(formatHexColorRgb(settings.customAccentArgb))
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(HaraRadius.md))
+            .background(tokens.surfaceElevated)
+            .border(1.dp, tokens.border, RoundedCornerShape(HaraRadius.md))
+            .padding(HaraSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        ColorSwatchSection(
+            label = strings.customPrimaryLabel,
+            swatches = HaraSwatches.primarySwatches,
+            selectedArgb = settings.customPrimaryArgb,
+            hexValue = primaryHexInput,
+            hexHint = strings.customHexHint,
+            onSelectArgb = { argb ->
+                primaryHexInput = formatHexColorRgb(argb)
+                onUpdateSettings(settings.copy(themePreset = AppThemePreset.CUSTOM, customPrimaryArgb = argb))
+            },
+            onHexChange = { text ->
+                primaryHexInput = text
+                parseHexColorArgb(text)?.let { parsed ->
+                    onUpdateSettings(settings.copy(themePreset = AppThemePreset.CUSTOM, customPrimaryArgb = parsed))
+                }
+            }
+        )
+
+        HorizontalDivider(color = tokens.border)
+
+        ColorSwatchSection(
+            label = strings.customAccentLabel,
+            swatches = HaraSwatches.accentSwatches,
+            selectedArgb = settings.customAccentArgb,
+            hexValue = accentHexInput,
+            hexHint = strings.customHexHint,
+            onSelectArgb = { argb ->
+                accentHexInput = formatHexColorRgb(argb)
+                onUpdateSettings(settings.copy(themePreset = AppThemePreset.CUSTOM, customAccentArgb = argb))
+            },
+            onHexChange = { text ->
+                accentHexInput = text
+                parseHexColorArgb(text)?.let { parsed ->
+                    onUpdateSettings(settings.copy(themePreset = AppThemePreset.CUSTOM, customAccentArgb = parsed))
+                }
+            }
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(
+                onClick = {
+                    val defP = AppThemePreset.ABBAY_GOLD.primaryArgb
+                    val defA = AppThemePreset.ABBAY_GOLD.accentArgb
+                    primaryHexInput = formatHexColorRgb(defP)
+                    accentHexInput = formatHexColorRgb(defA)
+                    onUpdateSettings(
+                        settings.copy(
+                            themePreset = AppThemePreset.CUSTOM,
+                            customPrimaryArgb = defP,
+                            customAccentArgb = defA
+                        )
+                    )
+                }
+            ) {
+                Text(
+                    text = strings.resetThemeColorsCta,
+                    color = tokens.lakeTana,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColorSwatchSection(
+    label: String,
+    swatches: List<Long>,
+    selectedArgb: Long,
+    hexValue: String,
+    hexHint: String,
+    onSelectArgb: (Long) -> Unit,
+    onHexChange: (String) -> Unit
+) {
+    val tokens = HaraTheme.tokens
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = label,
+            color = tokens.textSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            swatches.forEach { argb ->
+                val isSelected = selectedArgb == argb
+                val color = Color(argb)
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                        .border(
+                            width = if (isSelected) 2.5.dp else 1.dp,
+                            color = if (isSelected) tokens.textPrimary else tokens.border,
+                            shape = CircleShape
+                        )
+                        .clickable { onSelectArgb(argb) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+        OutlinedTextField(
+            value = hexValue,
+            onValueChange = onHexChange,
+            label = { Text(hexHint) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = tokens.warmGold,
+                unfocusedBorderColor = tokens.border,
+                focusedTextColor = tokens.textPrimary,
+                unfocusedTextColor = tokens.textPrimary,
+                focusedLabelColor = tokens.warmGoldText,
+                unfocusedLabelColor = tokens.textMuted
+            )
+        )
+    }
+}
+
+@Composable
+private fun ThemePreviewStrip(label: String) {
+    val tokens = HaraTheme.tokens
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(HaraRadius.md))
+            .background(tokens.surfaceElevated)
+            .border(1.dp, tokens.borderAccent, RoundedCornerShape(HaraRadius.md))
+            .padding(HaraSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                color = tokens.warmGoldText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+            HaraStatusPill(
+                text = "፳፪ • 22",
+                containerColor = tokens.todayFill,
+                contentColor = tokens.onAbbayBlue
+            )
+        }
+        TiletMotifStrip(height = 4.dp)
+    }
 }
